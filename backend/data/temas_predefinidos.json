@@ -1,128 +1,304 @@
 [
-    {
-        "id": "daily_routine",
-        "categoria": "Casual & Vida Diaria",
-        "nivel": "A2 - B1",
-        "titulo": "My Typical Day",
-        "pregunta": "Describe your typical daily routine from morning to night. What part of the day do you enjoy the most and why?",
-        "puntos_guia": [
-            "What time do you usually wake up?",
-            "What are your main morning activities or habits?",
-            "How do you spend your afternoons and evenings?",
-            "Which part of the day is your favorite and why?"
-        ],
-        "vocabulario_sugerido": [
-            {"en": "early bird / night owl", "es": "madrugador / noctámbulo", "tipo": "expresión"},
-            {"en": "wind down", "es": "desconectar / relajarse", "tipo": "phrasal verb"},
-            {"en": "commute", "es": "trayecto diario al trabajo/estudio", "tipo": "sustantivo/verbo"},
-            {"en": "kick off the day", "es": "comenzar el día", "tipo": "expresión"},
-            {"en": "hectic schedule", "es": "agenda o rutina ajetreada", "tipo": "colocación"}
-        ],
-        "duracion_recomendada": "45 - 60 seg"
-    },
-    {
-        "id": "hometown",
-        "categoria": "Casual & Vida Diaria",
-        "nivel": "A2 - B1",
-        "titulo": "My City or Hometown",
-        "pregunta": "Talk about the city or town where you currently live. What are its best attractions and what could be improved?",
-        "puntos_guia": [
-            "Where is it located and what is it known for?",
-            "What do you like most about living there?",
-            "Where would you take a friend visiting for the first time?",
-            "Is there anything you would change about it?"
-        ],
-        "vocabulario_sugerido": [
-            {"en": "bustling / peaceful", "es": "bullicioso / apacible", "tipo": "adjetivo"},
-            {"en": "local landmarks", "es": "lugares emblemáticos", "tipo": "sustantivo"},
-            {"en": "public amenities", "es": "servicios y comodidades públicas", "tipo": "sustantivo"},
-            {"en": "stroll around", "es": "dar un paseo / recorrer", "tipo": "phrasal verb"},
-            {"en": "green spaces", "es": "áreas verdes o parques", "tipo": "colocación"}
-        ],
-        "duracion_recomendada": "45 - 60 seg"
-    },
-    {
-        "id": "memorable_trip",
-        "categoria": "IELTS & Narrativa",
-        "nivel": "B1 - B2",
-        "titulo": "A Memorable Journey",
-        "pregunta": "Describe a trip or vacation that was especially memorable for you. Explain why it left such a lasting impression.",
-        "puntos_guia": [
-            "Where did you go and who did you travel with?",
-            "What memorable activities or sights did you experience?",
-            "Did anything unexpected happen?",
-            "Why does this trip stand out in your memory?"
-        ],
-        "vocabulario_sugerido": [
-            {"en": "breathtaking scenery", "es": "paisajes que quitan el aliento", "tipo": "colocación"},
-            {"en": "off the beaten path", "es": "fuera de las rutas turísticas habituales", "tipo": "expresión"},
-            {"en": "set off on a journey", "es": "emprender un viaje", "tipo": "phrasal verb"},
-            {"en": "warm hospitality", "es": "cálida hospitalidad", "tipo": "colocación"},
-            {"en": "unwind", "es": "despejarse y recargar energías", "tipo": "verbo"}
-        ],
-        "duracion_recomendada": "60 - 90 seg"
-    },
-    {
-        "id": "difficult_decision",
-        "categoria": "IELTS & Narrativa",
-        "nivel": "B2 - C1",
-        "titulo": "An Important Decision",
-        "pregunta": "Talk about a difficult decision you had to make in your personal or professional life. How did you handle it?",
-        "puntos_guia": [
-            "What was the situation and why was the choice tough?",
-            "What options or factors did you consider?",
-            "What decision did you eventually make?",
-            "Looking back, how did it shape where you are today?"
-        ],
-        "vocabulario_sugerido": [
-            {"en": "weigh the pros and cons", "es": "sopesar pros y contras", "tipo": "expresión"},
-            {"en": "at a crossroads", "es": "en una encrucijada", "tipo": "expresión"},
-            {"en": "take a leap of faith", "es": "dar un salto de fe / arriesgarse", "tipo": "expresión"},
-            {"en": "turn out for the best", "es": "resultar para mejor", "tipo": "phrasal verb"},
-            {"en": "in hindsight", "es": "en retrospectiva / visto después", "tipo": "expresión"}
-        ],
-        "duracion_recomendada": "60 - 90 seg"
-    },
-    {
-        "id": "work_challenge",
-        "categoria": "Profesional & Negocios",
-        "nivel": "B2 - C1",
-        "titulo": "Overcoming a Professional Challenge",
-        "pregunta": "Describe a difficult challenge you faced at work, in university, or on a project, and explain the steps you took to overcome it.",
-        "puntos_guia": [
-            "What was the context and what problem arose?",
-            "What actions or strategy did you implement?",
-            "How did you communicate or collaborate with others?",
-            "What was the outcome and what did you learn?"
-        ],
-        "vocabulario_sugerido": [
-            {"en": "tight deadline", "es": "plazo o fecha límite ajustada", "tipo": "colocación"},
-            {"en": "troubleshoot", "es": "detectar y resolver problemas", "tipo": "verbo"},
-            {"en": "tackle an obstacle", "es": "afrontar un obstáculo de frente", "tipo": "colocación"},
-            {"en": "team player", "es": "persona que trabaja bien en equipo", "tipo": "sustantivo"},
-            {"en": "valuable takeaway", "es": "lección o conclusión valiosa", "tipo": "sustantivo"}
-        ],
-        "duracion_recomendada": "60 - 90 seg"
-    },
-    {
-        "id": "ai_impact",
-        "categoria": "Debate & Sociedad",
-        "nivel": "B2 - C2",
-        "titulo": "The Future of AI & Human Work",
-        "pregunta": "How do you believe Artificial Intelligence will change work, education, and creativity over the coming decade?",
-        "puntos_guia": [
-            "Which fields do you think will be most positively affected?",
-            "What concerns or challenges should society be mindful of?",
-            "How are you personally adapting to AI tools?",
-            "Will human connection become more or less valuable?"
-        ],
-        "vocabulario_sugerido": [
-            {"en": "cutting-edge tools", "es": "herramientas de vanguardia", "tipo": "colocación"},
-            {"en": "automate tedious tasks", "es": "automatizar tareas tediosas", "tipo": "colocación"},
-            {"en": "double-edged sword", "es": "arma de doble filo", "tipo": "expresión"},
-            {"en": "upskill and adapt", "es": "capacitarse y adaptarse", "tipo": "verbo"},
-            {"en": "ethical implications", "es": "implicaciones éticas", "tipo": "sustantivo"}
-        ],
-        "duracion_recomendada": "60 - 90 seg"
-    }
+  {
+    "id": "daily_routine",
+    "categoria": "Casual & Vida Diaria",
+    "nivel": "A2 - B1",
+    "titulo": "My Typical Day",
+    "pregunta": "Describe your typical daily routine from morning to night. What part of the day do you enjoy the most and why?",
+    "puntos_guia": [
+      "What time do you usually wake up?",
+      "What are your main morning activities or habits?",
+      "How do you spend your afternoons and evenings?",
+      "Which part of the day is your favorite and why?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "early bird / night owl", "es": "madrugador / noctámbulo", "tipo": "expresión"},
+      {"en": "wind down", "es": "desconectar / relajarse", "tipo": "phrasal verb"},
+      {"en": "commute", "es": "trayecto diario al trabajo/estudio", "tipo": "sustantivo/verbo"},
+      {"en": "kick off the day", "es": "comenzar el día", "tipo": "expresión"},
+      {"en": "hectic schedule", "es": "agenda o rutina ajetreada", "tipo": "colocación"},
+      {"en": "hit the ground running", "es": "empezar el día a toda marcha", "tipo": "expresión"},
+      {"en": "grab a bite to eat", "es": "comer algo rápido", "tipo": "colocación"},
+      {"en": "call it a day", "es": "dar por terminada la jornada", "tipo": "expresión"},
+      {"en": "stick to a routine", "es": "apegarse a una rutina", "tipo": "colocación"},
+      {"en": "get a head start", "es": "empezar con ventaja / temprano", "tipo": "expresión"},
+      {"en": "juggle responsibilities", "es": "hacer malabares con las responsabilidades", "tipo": "expresión"},
+      {"en": "productive streak", "es": "racha productiva", "tipo": "colocación"},
+      {"en": "burn the midnight oil", "es": "desvelarse estudiando o trabajando", "tipo": "expresión"},
+      {"en": "recharge batteries", "es": "recargar energías", "tipo": "expresión"},
+      {"en": "squeeze in a workout", "es": "hacer un hueco para ejercitarse", "tipo": "expresión"}
+    ],
+    "duracion_recomendada": "45 - 60 seg"
+  },
+  {
+    "id": "hometown",
+    "categoria": "Casual & Vida Diaria",
+    "nivel": "A2 - B1",
+    "titulo": "My City or Hometown",
+    "pregunta": "Talk about the city or town where you currently live. What are its best attractions and what could be improved?",
+    "puntos_guia": [
+      "Where is it located and what is it known for?",
+      "What do you like most about living there?",
+      "Where would you take a friend visiting for the first time?",
+      "Is there anything you would change about it?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "bustling / peaceful", "es": "bullicioso / apacible", "tipo": "adjetivo"},
+      {"en": "local landmarks", "es": "lugares emblemáticos", "tipo": "sustantivo"},
+      {"en": "public amenities", "es": "servicios y comodidades públicas", "tipo": "sustantivo"},
+      {"en": "stroll around", "es": "dar un paseo / recorrer", "tipo": "phrasal verb"},
+      {"en": "green spaces", "es": "áreas verdes o parques", "tipo": "colocación"},
+      {"en": "cost of living", "es": "costo de vida", "tipo": "colocación"},
+      {"en": "lively nightlife", "es": "vida nocturna animada", "tipo": "colocación"},
+      {"en": "quaint neighborhood", "es": "barrio pintoresco / acogedor", "tipo": "colocación"},
+      {"en": "well-connected transit", "es": "transporte bien conectado", "tipo": "colocación"},
+      {"en": "hidden gems", "es": "joyas ocultas / sitios poco conocidos", "tipo": "expresión"},
+      {"en": "urban sprawl", "es": "crecimiento urbano descontrolado", "tipo": "sustantivo"},
+      {"en": "sense of community", "es": "sentido de comunidad", "tipo": "sustantivo"},
+      {"en": "pedestrian-friendly", "es": "apto y seguro para peatones", "tipo": "adjetivo"},
+      {"en": "cultural hotspot", "es": "epicentro cultural", "tipo": "colocación"}
+    ],
+    "duracion_recomendada": "45 - 60 seg"
+  },
+  {
+    "id": "hobbies_passions",
+    "categoria": "Casual & Entretenimiento",
+    "nivel": "B1 - B2",
+    "titulo": "Hobbies, Passions & Free Time",
+    "pregunta": "What activities or hobbies do you truly enjoy doing in your spare time, and how do they help you recharge?",
+    "puntos_guia": [
+      "What hobbies take up most of your free time?",
+      "When and how did you first get into them?",
+      "Do you prefer solo hobbies or social activities with friends?",
+      "What new skill or hobby would you like to take up in the future?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "take up a hobby", "es": "comenzar un nuevo pasatiempo", "tipo": "phrasal verb"},
+      {"en": "unwind and recharge", "es": "despejarse y recargar energías", "tipo": "colocación"},
+      {"en": "get lost in", "es": "perder la noción del tiempo haciendo algo", "tipo": "expresión"},
+      {"en": "creative outlet", "es": "vía de escape creativo", "tipo": "colocación"},
+      {"en": "avid reader / gamer", "es": "lector o jugador apasionado", "tipo": "colocación"},
+      {"en": "quality downtime", "es": "tiempo libre de calidad", "tipo": "colocación"},
+      {"en": "broaden horizons", "es": "ampliar horizontes", "tipo": "expresión"},
+      {"en": "hands-on project", "es": "proyecto práctico o manual", "tipo": "colocación"},
+      {"en": "clear one's mind", "es": "despejar la mente", "tipo": "expresión"},
+      {"en": "strike a chord", "es": "tocar una fibra sensible / conectar", "tipo": "expresión"},
+      {"en": "hone a craft", "es": "perfeccionar un arte o habilidad", "tipo": "colocación"},
+      {"en": "guilty pleasure", "es": "placer culpable", "tipo": "sustantivo"},
+      {"en": "immerse yourself", "es": "sumergirte de lleno", "tipo": "verbo"},
+      {"en": "blow off steam", "es": "liberar tensiones / desahogarse", "tipo": "expresión"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "memorable_trip",
+    "categoria": "Viajes & Cultura",
+    "nivel": "B1 - B2",
+    "titulo": "A Memorable Journey",
+    "pregunta": "Describe a trip or vacation that was especially memorable for you. Explain why it left such a lasting impression.",
+    "puntos_guia": [
+      "Where did you go and who did you travel with?",
+      "What memorable activities or sights did you experience?",
+      "Did anything unexpected happen?",
+      "Why does this trip stand out in your memory?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "breathtaking scenery", "es": "paisajes que quitan el aliento", "tipo": "colocación"},
+      {"en": "off the beaten path", "es": "fuera de las rutas turísticas habituales", "tipo": "expresión"},
+      {"en": "set off on a journey", "es": "emprender un viaje", "tipo": "phrasal verb"},
+      {"en": "warm hospitality", "es": "cálida hospitalidad", "tipo": "colocación"},
+      {"en": "unwind", "es": "despejarse y relajarse", "tipo": "verbo"},
+      {"en": "wanderlust", "es": "pasión por viajar / explorar", "tipo": "sustantivo"},
+      {"en": "soak up the culture", "es": "empaparse de la cultura local", "tipo": "expresión"},
+      {"en": "travel light", "es": "viajar ligero de equipaje", "tipo": "verbo/expresión"},
+      {"en": "once-in-a-lifetime experience", "es": "experiencia única en la vida", "tipo": "expresión"},
+      {"en": "culture shock", "es": "choque cultural", "tipo": "sustantivo"},
+      {"en": "picturesque view", "es": "vista pintoresca / de postal", "tipo": "colocación"},
+      {"en": "travel itinerary", "es": "itinerario de viaje", "tipo": "sustantivo"},
+      {"en": "local cuisine", "es": "gastronomía local", "tipo": "sustantivo"},
+      {"en": "unforgettable encounter", "es": "encuentro inolvidable", "tipo": "colocación"},
+      {"en": "lasting impression", "es": "huella o recuerdo imborrable", "tipo": "colocación"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "health_wellness",
+    "categoria": "Salud & Bienestar",
+    "nivel": "B1 - B2",
+    "titulo": "Healthy Habits & Well-being",
+    "pregunta": "What habits or routines do you follow to stay physically and mentally healthy amidst everyday stress?",
+    "puntos_guia": [
+      "How do you maintain a balanced diet and regular exercise?",
+      "How do you cope with mental stress or burnout?",
+      "What role does sleep quality play in your performance?",
+      "What is one unhealthy habit you are trying to cut back on?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "balanced diet", "es": "dieta equilibrada", "tipo": "colocación"},
+      {"en": "work out regularly", "es": "hacer ejercicio con regularidad", "tipo": "phrasal verb"},
+      {"en": "burnout", "es": "agotamiento físico y mental", "tipo": "sustantivo"},
+      {"en": "mindfulness practice", "es": "práctica de atención plena", "tipo": "sustantivo"},
+      {"en": "cut down on sugar", "es": "reducir el consumo de azúcar", "tipo": "phrasal verb"},
+      {"en": "stay hydrated", "es": "mantenerse hidratado", "tipo": "colocación"},
+      {"en": "take a toll on health", "es": "pasar factura a la salud", "tipo": "expresión"},
+      {"en": "mental resilience", "es": "resiliencia mental", "tipo": "colocación"},
+      {"en": "sedentary lifestyle", "es": "estilo de vida sedentario", "tipo": "sustantivo"},
+      {"en": "restful sleep", "es": "sueño reparador", "tipo": "colocación"},
+      {"en": "keep in shape", "es": "mantenerse en forma", "tipo": "expresión"},
+      {"en": "relieve tension", "es": "aliviar tensiones", "tipo": "colocación"},
+      {"en": "wholesome food", "es": "comida sana y nutritiva", "tipo": "sustantivo"},
+      {"en": "sustainable habit", "es": "hábito sostenible a largo plazo", "tipo": "colocación"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "difficult_decision",
+    "categoria": "IELTS & Narrativa",
+    "nivel": "B2 - C1",
+    "titulo": "An Important Decision",
+    "pregunta": "Talk about a difficult decision you had to make in your personal or professional life. How did you handle it?",
+    "puntos_guia": [
+      "What was the situation and why was the choice tough?",
+      "What options or factors did you consider?",
+      "What decision did you eventually make?",
+      "Looking back, how did it shape where you are today?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "weigh the pros and cons", "es": "sopesar pros y contras", "tipo": "expresión"},
+      {"en": "at a crossroads", "es": "en una encrucijada", "tipo": "expresión"},
+      {"en": "take a leap of faith", "es": "dar un salto de fe / arriesgarse", "tipo": "expresión"},
+      {"en": "turn out for the best", "es": "resultar para mejor", "tipo": "phrasal verb"},
+      {"en": "in hindsight", "es": "en retrospectiva / visto después", "tipo": "expresión"},
+      {"en": "sleep on it", "es": "consultarlo con la almohada", "tipo": "expresión"},
+      {"en": "gut feeling", "es": "corazonada / intuición", "tipo": "sustantivo"},
+      {"en": "bite the bullet", "es": "hacer de tripas corazón / afrontar algo difícil", "tipo": "expresión"},
+      {"en": "stand by one's choice", "es": "mantenerse firme en su decisión", "tipo": "phrasal verb"},
+      {"en": "dilemma", "es": "dilema difícil", "tipo": "sustantivo"},
+      {"en": "second-guess oneself", "es": "dudar de uno mismo a posteriori", "tipo": "verbo"},
+      {"en": "compromise", "es": "llegar a un acuerdo / ceder", "tipo": "sustantivo/verbo"},
+      {"en": "point of no return", "es": "punto sin retorno", "tipo": "expresión"},
+      {"en": "pay off in the long run", "es": "dar frutos a largo plazo", "tipo": "expresión"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "job_interview_strengths",
+    "categoria": "Profesional & Negocios",
+    "nivel": "B2 - C1",
+    "titulo": "Job Interview: Strengths & Growth Areas",
+    "pregunta": "In a professional job interview, how would you pitch your top core strengths and discuss an area you are actively improving?",
+    "puntos_guia": [
+      "What technical or soft skills define your professional value?",
+      "Can you share a specific accomplishment that illustrates this strength?",
+      "What is a real development area or weakness you have addressed?",
+      "What career ambitions drive you in your next position?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "core competencies", "es": "competencias principales", "tipo": "colocación"},
+      {"en": "proven track record", "es": "trayectoria comprobada de éxito", "tipo": "expresión"},
+      {"en": "problem-solving mindset", "es": "mentalidad orientada a resolver problemas", "tipo": "colocación"},
+      {"en": "growth mindset", "es": "mentalidad de crecimiento", "tipo": "colocación"},
+      {"en": "work well under pressure", "es": "trabajar bien bajo presión", "tipo": "expresión"},
+      {"en": "constructive criticism", "es": "crítica constructiva", "tipo": "colocación"},
+      {"en": "fast-paced environment", "es": "entorno dinámico y exigente", "tipo": "colocación"},
+      {"en": "continuous learning", "es": "aprendizaje continuo", "tipo": "colocación"},
+      {"en": "attention to detail", "es": "atención minuciosa al detalle", "tipo": "colocación"},
+      {"en": "take ownership", "es": "asumir la responsabilidad total", "tipo": "expresión"},
+      {"en": "cross-functional collaboration", "es": "colaboración entre distintas áreas", "tipo": "sustantivo"},
+      {"en": "hit milestones", "es": "alcanzar hitos u objetivos clave", "tipo": "colocación"},
+      {"en": "strategic thinker", "es": "pensador estratégico", "tipo": "sustantivo"},
+      {"en": "drive results", "es": "impulsar resultados concretos", "tipo": "colocación"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "work_challenge",
+    "categoria": "Profesional & Negocios",
+    "nivel": "B2 - C1",
+    "titulo": "Overcoming a Professional Challenge",
+    "pregunta": "Describe a difficult challenge you faced at work, in university, or on a project, and explain the steps you took to overcome it.",
+    "puntos_guia": [
+      "What was the context and what problem arose?",
+      "What actions or strategy did you implement?",
+      "How did you communicate or collaborate with others?",
+      "What was the outcome and what did you learn?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "tight deadline", "es": "plazo o fecha límite ajustada", "tipo": "colocación"},
+      {"en": "troubleshoot", "es": "detectar y resolver problemas", "tipo": "verbo"},
+      {"en": "tackle an obstacle", "es": "afrontar un obstáculo de frente", "tipo": "colocación"},
+      {"en": "team player", "es": "persona que trabaja bien en equipo", "tipo": "sustantivo"},
+      {"en": "valuable takeaway", "es": "lección o conclusión valiosa", "tipo": "sustantivo"},
+      {"en": "think outside the box", "es": "pensar de forma creativa / innovadora", "tipo": "expresión"},
+      {"en": "bridge the gap", "es": "acortar distancias / resolver diferencias", "tipo": "expresión"},
+      {"en": "streamline processes", "es": "optimizar y agilizar procesos", "tipo": "colocación"},
+      {"en": "stepping stone", "es": "trampolín / paso hacia adelante", "tipo": "sustantivo"},
+      {"en": "unforeseen hurdle", "es": "obstáculo o imprevisto inesperado", "tipo": "colocación"},
+      {"en": "rally the team", "es": "motivar y unir al equipo", "tipo": "expresión"},
+      {"en": "mitigate risks", "es": "mitigar o reducir riesgos", "tipo": "colocación"},
+      {"en": "adapt on the fly", "es": "adaptarse sobre la marcha", "tipo": "expresión"},
+      {"en": "deliver under pressure", "es": "cumplir bajo presión", "tipo": "colocación"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "ai_impact",
+    "categoria": "Debate & Sociedad",
+    "nivel": "B2 - C2",
+    "titulo": "The Future of AI & Human Work",
+    "pregunta": "How do you believe Artificial Intelligence will change work, education, and creativity over the coming decade?",
+    "puntos_guia": [
+      "Which fields do you think will be most positively affected?",
+      "What concerns or challenges should society be mindful of?",
+      "How are you personally adapting to AI tools?",
+      "Will human connection become more or less valuable?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "cutting-edge tools", "es": "herramientas de vanguardia", "tipo": "colocación"},
+      {"en": "automate tedious tasks", "es": "automatizar tareas tediosas", "tipo": "colocación"},
+      {"en": "double-edged sword", "es": "arma de doble filo", "tipo": "expresión"},
+      {"en": "upskill and adapt", "es": "capacitarse y adaptarse", "tipo": "verbo"},
+      {"en": "ethical implications", "es": "implicaciones éticas", "tipo": "sustantivo"},
+      {"en": "disruptive technology", "es": "tecnología disruptiva", "tipo": "colocación"},
+      {"en": "labor market shift", "es": "transformación del mercado laboral", "tipo": "colocación"},
+      {"en": "strike a balance", "es": "encontrar un equilibrio justo", "tipo": "expresión"},
+      {"en": "irreplaceable human touch", "es": "toque humano irreemplazable", "tipo": "colocación"},
+      {"en": "technological leap", "es": "salto tecnológico", "tipo": "colocación"},
+      {"en": "critical thinking", "es": "pensamiento crítico", "tipo": "sustantivo"},
+      {"en": "algorithmic bias", "es": "sesgo algorítmico", "tipo": "sustantivo"},
+      {"en": "future-proof one's career", "es": "proteger la carrera hacia el futuro", "tipo": "expresión"},
+      {"en": "paradigm shift", "es": "cambio de paradigma", "tipo": "sustantivo"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "environment_climate",
+    "categoria": "Debate & Sociedad",
+    "nivel": "B2 - C2",
+    "titulo": "Environmental Sustainability & Climate Action",
+    "pregunta": "What are the most urgent environmental issues our world faces today, and what balance should be struck between economic growth and sustainability?",
+    "puntos_guia": [
+      "What environmental changes have you noticed locally or globally?",
+      "What personal lifestyle changes can individuals make?",
+      "What role must governments and global corporations play?",
+      "Are you optimistic about green technology and renewable energy?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "carbon footprint", "es": "huella de carbono", "tipo": "colocación"},
+      {"en": "renewable energy sources", "es": "fuentes de energía renovables", "tipo": "colocación"},
+      {"en": "sustainable practices", "es": "prácticas sostenibles", "tipo": "colocación"},
+      {"en": "depletion of resources", "es": "agotamiento de recursos", "tipo": "colocación"},
+      {"en": "phase out fossil fuels", "es": "eliminar gradualmente los combustibles fósiles", "tipo": "phrasal verb"},
+      {"en": "climate crisis", "es": "crisis climática", "tipo": "sustantivo"},
+      {"en": "eco-friendly alternatives", "es": "alternativas ecológicas", "tipo": "colocación"},
+      {"en": "hold corporations accountable", "es": "hacer responsables a las corporaciones", "tipo": "expresión"},
+      {"en": "irreversible damage", "es": "daño irreversible", "tipo": "colocación"},
+      {"en": "greenwashing", "es": "falsa imagen ecológica", "tipo": "sustantivo"},
+      {"en": "circular economy", "es": "economía circular", "tipo": "sustantivo"},
+      {"en": "biodiversity loss", "es": "pérdida de biodiversidad", "tipo": "sustantivo"},
+      {"en": "collective responsibility", "es": "responsabilidad colectiva", "tipo": "colocación"},
+      {"en": "raise environmental awareness", "es": "crear conciencia ambiental", "tipo": "colocación"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  }
 ]

@@ -16,6 +16,7 @@ import {
   Check,
   Headphones,
   BookOpen,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
@@ -1117,26 +1118,38 @@ export default function SpeakingPage() {
                     </div>
                   ) : (
                     selectedTema && (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap gap-2 mb-2">
-                          {temas.map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedTema(t);
-                                cancelarGrabacion();
+                      <div className="space-y-4">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-muted-foreground flex items-center justify-between">
+                            <span>Elige un tema para practicar:</span>
+                            <span className="text-[11px] text-muted-foreground">
+                              {temas.length} temas disponibles
+                            </span>
+                          </label>
+                          <div className="relative">
+                            <select
+                              value={selectedTema.id}
+                              onChange={(e) => {
+                                const found = temas.find((t) => t.id === e.target.value);
+                                if (found) {
+                                  setSelectedTema(found);
+                                  cancelarGrabacion();
+                                }
                               }}
-                              className={cn(
-                                "rounded-lg px-3 py-1 text-xs transition-colors font-medium border",
-                                selectedTema.id === t.id
-                                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                                  : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
-                              )}
+                              className="w-full appearance-none rounded-xl border border-border bg-background px-3.5 py-2.5 pr-10 text-sm font-medium text-foreground shadow-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
                             >
-                              {t.titulo}
-                            </button>
-                          ))}
+                              {temas.map((t) => (
+                                <option
+                                  key={t.id}
+                                  value={t.id}
+                                  className="bg-background text-foreground py-1"
+                                >
+                                  {t.titulo} ({t.nivel} • {t.categoria})
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                          </div>
                         </div>
 
                         <div className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
@@ -1160,49 +1173,48 @@ export default function SpeakingPage() {
                           {/* Vocabulario clave sugerido previo */}
                           {selectedTema.vocabulario_sugerido &&
                             selectedTema.vocabulario_sugerido.length > 0 && (
-                              <div className="pt-2 border-t border-border/50">
-                                <div className="flex items-center justify-between mb-1.5">
+                              <div className="pt-3 border-t border-border/50 space-y-2.5">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                                   <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                                     <Sparkles className="size-3.5 text-amber-500" />
-                                    Vocabulario y expresiones clave recomendadas:
+                                    Vocabulario y expresiones clave recomendadas ({selectedTema.vocabulario_sugerido.length}):
                                   </p>
-                                  <span className="text-[10px] text-muted-foreground">
-                                    Clic para escuchar pronunciación
-                                  </span>
                                 </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {selectedTema.vocabulario_sugerido.map((item, idx) => (
-                                    <div
-                                      key={idx}
-                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-background/90 hover:bg-muted border border-border text-foreground transition-all group shadow-2xs"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => reproducirTextoTTS(item.en)}
-                                        className="inline-flex items-center gap-1.5 hover:text-primary transition-colors cursor-pointer"
-                                        title="Escuchar pronunciación"
+                                <div className="rounded-xl border border-border/70 bg-background/60 p-3.5 shadow-2xs">
+                                  <div className="flex flex-wrap gap-2 max-h-72 overflow-y-auto pr-1">
+                                    {selectedTema.vocabulario_sugerido.map((item, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-muted/40 hover:bg-muted/80 border border-border/80 text-foreground transition-all group shadow-2xs"
                                       >
-                                        <Volume2 className="size-3 text-muted-foreground group-hover:text-primary transition-colors" />
-                                        <span className="font-semibold">{item.en}</span>
-                                        <span className="text-muted-foreground text-[11px] font-normal">
-                                          ({item.es})
-                                        </span>
-                                        {item.tipo && (
-                                          <span className="text-[9px] uppercase tracking-wider px-1 py-0.5 rounded bg-muted text-muted-foreground font-mono">
-                                            {item.tipo}
+                                        <button
+                                          type="button"
+                                          onClick={() => reproducirTextoTTS(item.en)}
+                                          className="inline-flex items-center gap-1.5 hover:text-primary transition-colors cursor-pointer"
+                                          title="Escuchar pronunciación"
+                                        >
+                                          <Volume2 className="size-3 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
+                                          <span className="font-semibold">{item.en}</span>
+                                          <span className="text-muted-foreground text-[11px] font-normal">
+                                            ({item.es})
                                           </span>
-                                        )}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => handleGuardarVocabSugeridoEnAnki(item, e)}
-                                        className="ml-1 text-muted-foreground hover:text-primary transition-colors p-0.5 rounded hover:bg-muted cursor-pointer"
-                                        title="Guardar en Anki"
-                                      >
-                                        <Brain className="size-3" />
-                                      </button>
-                                    </div>
-                                  ))}
+                                          {item.tipo && (
+                                            <span className="text-[9px] uppercase tracking-wider px-1 py-0.5 rounded bg-background text-muted-foreground font-mono border border-border/40">
+                                              {item.tipo}
+                                            </span>
+                                          )}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => handleGuardarVocabSugeridoEnAnki(item, e)}
+                                          className="ml-1 text-muted-foreground hover:text-primary transition-colors p-0.5 rounded hover:bg-background/80 cursor-pointer shrink-0"
+                                          title="Guardar en Anki"
+                                        >
+                                          <Brain className="size-3" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
                                 </div>
                               </div>
                             )}

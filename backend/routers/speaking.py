@@ -49,7 +49,7 @@ TEMAS_PREDEFINIDOS = cargar_temas_predefinidos()
 @router.get("/temas")
 def obtener_temas():
     """Retorna la lista de temas sugeridos para practicar speaking."""
-    return {"temas": TEMAS_PREDEFINIDOS}
+    return {"temas": cargar_temas_predefinidos()}
 
 
 @router.post("/generar_tema")

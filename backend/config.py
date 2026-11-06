@@ -61,7 +61,8 @@ async def generar_audio(texto, nombre_archivo, voz=VOCAL_TTS, retries=3):
         async with audio_sem:
             for intento in range(retries):
                 try:
-                    comunicacion = edge_tts.Communicate(texto, voz, rate="-5%")
+                    # comunicacion = edge_tts.Communicate(texto, voz, rate="-5%")
+                    comunicacion = edge_tts.Communicate(texto, voz)
                     await comunicacion.save(nombre_archivo)
                     if os.path.exists(nombre_archivo) and os.path.getsize(nombre_archivo) > 0:
                         return
