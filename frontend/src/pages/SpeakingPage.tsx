@@ -914,6 +914,33 @@ export default function SpeakingPage() {
     return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
+  // Renderizar Markdown (negritas, cursivas, listas y saltos de línea) en feedback
+  const formatearFeedbackMarkdown = (texto?: string) => {
+    if (!texto) return "";
+    let html = texto
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+    // Separar secciones principales si vienen pegadas a una oración anterior
+    html = html.replace(/([.!?])\s*(\*\*[^*]+:\*\*)/g, "$1\n\n$2");
+    // Separar viñetas tipo * texto o - texto
+    html = html.replace(/(?:^|\s)[*-]\s+/g, "\n• ");
+    // Separar listas numeradas tipo 1. texto o 2. texto
+    html = html.replace(/(?:^|\s)(\d+\.)\s+/g, "\n$1 ");
+    // Negrita **texto**
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-foreground">$1</strong>');
+    // Cursiva *texto*
+    html = html.replace(/\*(.*?)\*/g, "<em>$1</em>");
+    // Saltos dobles como espaciado visual
+    html = html.replace(/\n\n+/g, '<div class="h-2"></div>');
+    // Saltos simples
+    html = html.replace(/\n/g, "<br />");
+    // Limpieza si inicia con <br />
+    html = html.replace(/^(?:<br\s*\/?>)+/, "");
+    return html;
+  };
+
   // Helper para normalizar errores si la IA los separó en objetos consecutivos
   const normalizeGrammarErrors = (
     errors?: { original?: string; correction?: string; explanation?: string }[]
@@ -1474,14 +1501,17 @@ export default function SpeakingPage() {
                           </div>
                           <h3 className="font-serif text-2xl font-semibold mt-1">
                             {currentResult.overall_score >= 80
-                              ? "¡Excelente presentación!"
-                              : currentResult.overall_score >= 65
-                              ? "¡Buen intento! Tienes una buena base"
-                              : "Continúa practicando"}
+                               ? "¡Excelente presentación!"
+                               : currentResult.overall_score >= 65
+                               ? "¡Buen intento! Tienes una buena base"
+                               : "Continúa practicando"}
                           </h3>
-                          <p className="text-sm text-muted-foreground mt-0.5 max-w-xl">
-                            {currentResult.tutor_feedback}
-                          </p>
+                          <div
+                            className="text-sm text-muted-foreground mt-2 leading-relaxed max-w-2xl"
+                            dangerouslySetInnerHTML={{
+                              __html: formatearFeedbackMarkdown(currentResult.tutor_feedback),
+                            }}
+                          />
                         </div>
                       </div>
 
@@ -1517,9 +1547,12 @@ export default function SpeakingPage() {
                               style={{ width: `${currentResult.pronunciation.score}%` }}
                             />
                           </div>
-                          <p className="text-xs text-muted-foreground line-clamp-3">
-                            {currentResult.pronunciation.feedback}
-                          </p>
+                          <div
+                            className="text-xs text-muted-foreground line-clamp-3"
+                            dangerouslySetInnerHTML={{
+                              __html: formatearFeedbackMarkdown(currentResult.pronunciation.feedback),
+                            }}
+                          />
                         </div>
                         {currentResult.pronunciation.clarity_rating && (
                           <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mt-2">
@@ -1545,9 +1578,12 @@ export default function SpeakingPage() {
                               style={{ width: `${currentResult.fluency.score}%` }}
                             />
                           </div>
-                          <p className="text-xs text-muted-foreground line-clamp-3">
-                            {currentResult.fluency.feedback}
-                          </p>
+                          <div
+                            className="text-xs text-muted-foreground line-clamp-3"
+                            dangerouslySetInnerHTML={{
+                              __html: formatearFeedbackMarkdown(currentResult.fluency.feedback),
+                            }}
+                          />
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-2">
                           <span>
@@ -1578,9 +1614,12 @@ export default function SpeakingPage() {
                               style={{ width: `${currentResult.grammar.score}%` }}
                             />
                           </div>
-                          <p className="text-xs text-muted-foreground line-clamp-3">
-                            {currentResult.grammar.feedback}
-                          </p>
+                          <div
+                            className="text-xs text-muted-foreground line-clamp-3"
+                            dangerouslySetInnerHTML={{
+                              __html: formatearFeedbackMarkdown(currentResult.grammar.feedback),
+                            }}
+                          />
                         </div>
                         <span className="text-[11px] font-medium text-purple-600 dark:text-purple-400 mt-2">
                           {currentResult.grammar.errors && currentResult.grammar.errors.length > 0
@@ -1606,9 +1645,12 @@ export default function SpeakingPage() {
                               style={{ width: `${currentResult.vocabulary.score}%` }}
                             />
                           </div>
-                          <p className="text-xs text-muted-foreground line-clamp-3">
-                            {currentResult.vocabulary.feedback}
-                          </p>
+                          <div
+                            className="text-xs text-muted-foreground line-clamp-3"
+                            dangerouslySetInnerHTML={{
+                              __html: formatearFeedbackMarkdown(currentResult.vocabulary.feedback),
+                            }}
+                          />
                         </div>
                         <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-2">
                           {currentResult.vocabulary.suggestions?.length || 0} alternativa(s) nativas
@@ -1746,7 +1788,7 @@ export default function SpeakingPage() {
                                     </span>
                                   ) : (
                                     <span className="text-xs text-muted-foreground">
-                                      Aprende esta corrección
+                                      
                                     </span>
                                   )}
 
