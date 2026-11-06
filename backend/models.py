@@ -215,8 +215,20 @@ class VocabularyUpgradePropuesta(BaseModel):
     better_alternative: str = Field(
         description="Alternativa más precisa, idiomática o de mayor registro nativo"
     )
+    ipa: str = Field(
+        default="",
+        description="Transcripción fonética IPA de better_alternative",
+    )
+    traduccion_es: str = Field(
+        default="",
+        description="Traducción o significado conciso y natural en español de better_alternative",
+    )
     example_sentence: str = Field(
         description="Oración de ejemplo natural en inglés limpia (sin corchetes)"
+    )
+    example_translation_es: str = Field(
+        default="",
+        description="Traducción natural al español de la oración de ejemplo (example_sentence)",
     )
     explanation: str = Field(
         description="Por qué esta alternativa hace la expresión más natural o precisa (en español)"
@@ -283,8 +295,16 @@ class PuenteLexicoPropuesta(BaseModel):
     equivalente_ingles: str = Field(
         description="Término, colocación o phrasal verb en inglés más natural para expresar esa idea en ese contexto"
     )
+    ipa: str = Field(
+        default="",
+        description="Transcripción fonética IPA del equivalente en inglés",
+    )
     ejemplo: str = Field(
         description="Oración de ejemplo natural y limpia en inglés usando el término equivalente (sin corchetes)"
+    )
+    ejemplo_espanol: str = Field(
+        default="",
+        description="Traducción natural al español de la oración de ejemplo",
     )
     explicacion: str = Field(
         description="Explicación breve en español sobre por qué se usa este término y cómo recordarlo"

@@ -615,9 +615,9 @@ export default function ModalAnki({
           </div>
         )}
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1.1fr_1fr] overflow-hidden">
-          {/* COLUMNA IZQUIERDA: Campos editables (con scroll independiente) */}
-          <div className="space-y-5 p-6 overflow-y-auto h-full border-b md:border-b-0 md:border-r border-border">
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_1.1fr] overflow-hidden">
+          {/* Formulario de edición */}
+          <div className="space-y-5 p-6 overflow-y-auto h-full order-2 md:order-2">
             <div className="flex justify-between items-center">
               <span className="text-sm font-medium text-muted-foreground">
                 Campos de la carta actual
@@ -1071,8 +1071,8 @@ export default function ModalAnki({
             </div>
           </div>
 
-          {/* COLUMNA DERECHA: Vista previa de la carta (siempre visible completa y fija) */}
-          <div className="bg-muted/20 p-5 md:p-6 h-full flex flex-col justify-between overflow-y-auto relative">
+          {/* Vista previa de la carta (Columna izquierda) */}
+          <div className="bg-muted/20 p-5 md:p-6 h-full flex flex-col justify-between overflow-y-auto relative order-1 md:order-1 border-b md:border-b-0 md:border-r border-border">
             <div className="mb-3 flex items-center justify-between shrink-0">
               <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Vista previa de la carta

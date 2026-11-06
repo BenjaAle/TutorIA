@@ -77,7 +77,10 @@ interface EvaluacionDetalles {
     suggestions?: {
       original_word: string;
       better_alternative: string;
+      ipa?: string;
+      traduccion_es?: string;
       example_sentence: string;
+      example_translation_es?: string;
       explanation: string;
     }[];
     feedback?: string;
@@ -85,7 +88,9 @@ interface EvaluacionDetalles {
   puentes_lexicos?: {
     dicho_espanol: string;
     equivalente_ingles: string;
+    ipa?: string;
     ejemplo: string;
+    ejemplo_espanol?: string;
     explicacion: string;
   }[];
   native_reformulation: string;
@@ -771,7 +776,10 @@ export default function SpeakingPage() {
     sug: {
       original_word: string;
       better_alternative: string;
+      ipa?: string;
+      traduccion_es?: string;
       example_sentence: string;
+      example_translation_es?: string;
       explanation: string;
     },
     key: string,
@@ -779,25 +787,41 @@ export default function SpeakingPage() {
     const cleanExample = (sug.example_sentence || "").replace(/\[|\]/g, "").trim();
     const cleanWord = (sug.better_alternative || "").replace(/\[|\]/g, "").trim();
 
+    // Frente con pronunciación IPA entre paréntesis si está disponible
+    const frente = sug.ipa && sug.ipa.trim() ? `${cleanWord} (${sug.ipa.trim()})` : cleanWord;
+
+    // Reverso con la traducción real al español (o fallback limpio)
+    const reverso = sug.traduccion_es && sug.traduccion_es.trim()
+      ? sug.traduccion_es.trim()
+      : sug.original_word
+        ? `${cleanWord}: alternativa natural a "${sug.original_word}"`
+        : cleanWord;
+
+    // Traducción de la oración de ejemplo al español
+    const ejemploEsp = sug.example_translation_es && sug.example_translation_es.trim()
+      ? sug.example_translation_es.trim()
+      : "";
+
     setPendingAnkiKey(key);
     setCartasAExportar([
       {
-        frente: cleanWord,
-        reverso: sug.original_word,
+        frente: frente,
+        palabra_clave: cleanWord,
+        reverso: reverso,
         ejemplos: cleanExample
           ? [
               {
                 en: cleanExample,
-                es: "Uso contextual en speaking.",
+                es: ejemploEsp,
                 palabra_oculta: cleanWord,
               },
             ]
           : [],
         ejemplo_ingles: cleanExample,
-        ejemplo_espanol: cleanExample ? "Uso contextual en speaking." : "",
+        ejemplo_espanol: ejemploEsp,
         termino_imagen: cleanWord,
         categoria: "Expresiones Nativas",
-        observacion: `Alternativa nativa más natural a "${sug.original_word}": ${sug.explanation}`,
+        observacion: `Alternativa nativa a "${sug.original_word}": ${sug.explanation}`,
       },
     ]);
     setAnkiModalOpen(true);
@@ -808,7 +832,9 @@ export default function SpeakingPage() {
     puente: {
       dicho_espanol: string;
       equivalente_ingles: string;
+      ipa?: string;
       ejemplo: string;
+      ejemplo_espanol?: string;
       explicacion: string;
     },
     key: string,
@@ -816,22 +842,28 @@ export default function SpeakingPage() {
     const cleanExample = (puente.ejemplo || "").replace(/\[|\]/g, "").trim();
     const cleanWord = (puente.equivalente_ingles || "").replace(/\[|\]/g, "").trim();
 
+    const frente = puente.ipa && puente.ipa.trim() ? `${cleanWord} (${puente.ipa.trim()})` : cleanWord;
+    const ejemploEsp = puente.ejemplo_espanol && puente.ejemplo_espanol.trim()
+      ? puente.ejemplo_espanol.trim()
+      : `Dicho en español: "${puente.dicho_espanol}".`;
+
     setPendingAnkiKey(key);
     setCartasAExportar([
       {
-        frente: cleanWord,
+        frente: frente,
+        palabra_clave: cleanWord,
         reverso: puente.dicho_espanol,
         ejemplos: cleanExample
           ? [
               {
                 en: cleanExample,
-                es: `Dicho en español: "${puente.dicho_espanol}".`,
+                es: ejemploEsp,
                 palabra_oculta: cleanWord,
               },
             ]
           : [],
         ejemplo_ingles: cleanExample,
-        ejemplo_espanol: cleanExample ? `Dicho en español: "${puente.dicho_espanol}".` : "",
+        ejemplo_espanol: cleanExample ? ejemploEsp : "",
         termino_imagen: cleanWord,
         categoria: "Vocabulario",
         observacion: `Puente léxico (dijiste "${puente.dicho_espanol}"): ${puente.explicacion}`,
@@ -1770,12 +1802,32 @@ export default function SpeakingPage() {
                                       "{sug.original_word}"
                                     </span>
                                   </div>
-                                  <div className="text-base font-semibold text-primary">
-                                    "{sug.better_alternative}"
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-base font-semibold text-primary">
+                                      "{sug.better_alternative}"
+                                    </span>
+                                    {sug.ipa && (
+                                      <span className="font-mono text-xs text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded">
+                                        /{sug.ipa.replace(/^\/|\/$/g, "")}/
+                                      </span>
+                                    )}
                                   </div>
+                                  {sug.traduccion_es && (
+                                    <div className="text-xs text-foreground font-medium">
+                                      Traducción:{" "}
+                                      <span className="text-muted-foreground font-normal">
+                                        {sug.traduccion_es}
+                                      </span>
+                                    </div>
+                                  )}
                                   <p className="text-xs text-muted-foreground italic">
                                     Ej: {sug.example_sentence}
                                   </p>
+                                  {sug.example_translation_es && (
+                                    <p className="text-xs text-muted-foreground/80 italic pl-2.5 border-l-2 border-primary/30">
+                                      {sug.example_translation_es}
+                                    </p>
+                                  )}
                                   <p className="text-xs text-muted-foreground">{sug.explanation}</p>
                                 </div>
 
@@ -1842,10 +1894,17 @@ export default function SpeakingPage() {
                                       "{puente.dicho_espanol}"
                                     </span>
                                   </div>
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-base font-semibold text-primary">
-                                      "{puente.equivalente_ingles}"
-                                    </span>
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-base font-semibold text-primary">
+                                        "{puente.equivalente_ingles}"
+                                      </span>
+                                      {puente.ipa && (
+                                        <span className="font-mono text-xs text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded">
+                                          /{puente.ipa.replace(/^\/|\/$/g, "")}/
+                                        </span>
+                                      )}
+                                    </div>
                                     <button
                                       type="button"
                                       onClick={() => reproducirTextoTTS(puente.equivalente_ingles)}
@@ -1858,6 +1917,11 @@ export default function SpeakingPage() {
                                   {puente.ejemplo && (
                                     <p className="text-xs text-muted-foreground italic">
                                       Ej: {puente.ejemplo}
+                                    </p>
+                                  )}
+                                  {puente.ejemplo_espanol && (
+                                    <p className="text-xs text-muted-foreground/80 italic pl-2.5 border-l-2 border-primary/30">
+                                      {puente.ejemplo_espanol}
                                     </p>
                                   )}
                                   {puente.explicacion && (
