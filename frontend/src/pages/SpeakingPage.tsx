@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import ShadowingCard, { type FraseShadowing } from "../components/ShadowingCard";
+import KindleSelection from "../components/KindleSelection";
 
 interface VocabularioSugerido {
   en: string;
@@ -174,6 +175,7 @@ export default function SpeakingPage() {
   const [ankiModalOpen, setAnkiModalOpen] = useState(false);
   const [cartasAExportar, setCartasAExportar] = useState<CartaAnki[]>([]);
   const [pendingAnkiKey, setPendingAnkiKey] = useState<string | null>(null);
+  const [generandoCartaAnki, setGenerandoCartaAnki] = useState(false);
   const [addedAnkiKeys, setAddedAnkiKeys] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem("speaking_anki_added");
@@ -895,6 +897,46 @@ export default function SpeakingPage() {
       },
     ]);
     setAnkiModalOpen(true);
+  };
+
+  // Crear carta única con IA desde selección de texto tipo Kindle (en la reformulación nativa)
+  const abrirAnkiDesdeSeleccion = async (
+    palabra: string,
+    contexto: string,
+    traduccionContexto: string = "",
+  ) => {
+    if (generandoCartaAnki) return;
+    setGenerandoCartaAnki(true);
+    try {
+      const res = await fetch("/proponer_carta_unica", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          palabra,
+          contexto,
+          traduccion_contexto: traduccionContexto,
+        }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert(data.error);
+      } else if (!data.cartas || data.cartas.length === 0) {
+        alert("No se pudo generar la carta.");
+      } else {
+        const cartasConSpeaking = data.cartas.map((c: any) => ({
+          ...c,
+          categoria: "Speaking",
+        }));
+        setCartasAExportar(cartasConSpeaking);
+        setAnkiModalOpen(true);
+      }
+    } catch (err) {
+      console.error("Error al generar carta desde selección:", err);
+      alert("Error de conexión al generar la carta.");
+    } finally {
+      setGenerandoCartaAnki(false);
+    }
+    window.getSelection()?.removeAllRanges();
   };
 
   // Reproducir audio con Text-to-Speech nativo del navegador
@@ -2069,8 +2111,15 @@ export default function SpeakingPage() {
                           <Volume2 className="size-3.5" /> Escuchar
                         </button>
                       </div>
-                      <p className="font-serif text-base leading-relaxed text-foreground">
+                      <p
+                        className="kindle-selectable font-serif text-base leading-relaxed text-foreground select-text"
+                        data-en={currentResult.native_reformulation}
+                        data-es=""
+                      >
                         "{currentResult.native_reformulation}"
+                      </p>
+                      <p className="text-[11px] text-muted-foreground/75 italic">
+                        💡 Selecciona cualquier palabra o expresión con el mouse para crear su carta con Anki.
                       </p>
                     </div>
                   )}
@@ -2462,6 +2511,17 @@ export default function SpeakingPage() {
             </div>
           )}
         </div>
+
+        {/* Notificación de carga al generar carta con IA desde selección */}
+        {generandoCartaAnki && (
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-card border border-primary/40 px-4 py-3 rounded-xl shadow-xl text-sm font-medium text-foreground animate-in fade-in slide-in-from-bottom-2">
+            <Loader2 className="size-4 animate-spin text-primary" />
+            <span>Generando carta de Anki con IA...</span>
+          </div>
+        )}
+
+        {/* Botón flotante tipo Kindle al seleccionar texto en la reformulación nativa */}
+        <KindleSelection onRequestAnki={abrirAnkiDesdeSeleccion} />
 
         {/* Modal de Exportación a Anki */}
         {ankiModalOpen && (

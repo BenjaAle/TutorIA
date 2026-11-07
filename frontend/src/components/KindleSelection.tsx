@@ -1,15 +1,19 @@
 import { useState, useEffect } from "react";
 
-// Componente Aislado para manejar la selección sin re-renderizar HistoriasPage
-const KindleSelection = ({
-  onRequestAnki,
-}: {
+// Componente Aislado para manejar la selección sin re-renderizar la página
+interface KindleSelectionProps {
   onRequestAnki: (
     palabra: string,
     contexto: string,
     traduccionContexto?: string,
   ) => void;
-}) => {
+  selector?: string;
+}
+
+const KindleSelection = ({
+  onRequestAnki,
+  selector = ".story-line, .kindle-selectable",
+}: KindleSelectionProps) => {
   const [seleccion, setSeleccion] = useState<{
     palabra: string;
     contexto: string;
@@ -36,20 +40,21 @@ const KindleSelection = ({
         return;
       }
 
-      const lineaCercana = anchorNode.parentElement.closest(".story-line");
+      const lineaCercana = anchorNode.parentElement.closest(selector);
 
-      // Validar que no sea vacío y esté dentro de una línea de cuento
+      // Validar que no sea vacío y esté dentro de un elemento seleccionable
       if (texto.length > 0 && lineaCercana) {
         const contexto =
           lineaCercana.getAttribute("data-en") ||
           lineaCercana.querySelector(".text-en")?.textContent ||
+          lineaCercana.textContent?.replace(/^["']|["']$/g, "").trim() ||
           "";
         const traduccionContexto =
           lineaCercana.getAttribute("data-es") || "";
         const range = selection.getRangeAt(0);
         const rect = range.getBoundingClientRect();
 
-        // Evitar que el botón traspase la botonera superior (menú)
+        // Evitar que el botón traspase la botonera superior (menú) si existe
         const headerControls = document.querySelector(".story-controls");
         if (headerControls) {
           const headerRect = headerControls.getBoundingClientRect();
@@ -98,8 +103,8 @@ const KindleSelection = ({
       style={{
         top: isMobile
           ? `${seleccion.rect.bottom + 15}px`
-          : `${seleccion.rect.top - 40}px`,
-        left: `${seleccion.rect.left + seleccion.rect.width / 2 - 40}px`,
+          : `${Math.max(10, seleccion.rect.top - 40)}px`,
+        left: `${Math.max(10, seleccion.rect.left + seleccion.rect.width / 2 - 40)}px`,
       }}
       onPointerDown={(e) => {
         e.preventDefault();
