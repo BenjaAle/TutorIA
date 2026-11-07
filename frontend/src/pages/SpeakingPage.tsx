@@ -1758,19 +1758,32 @@ export default function SpeakingPage() {
                                 className="rounded-xl border border-border p-4 bg-muted/20 space-y-3"
                               >
                                 {(err.original || err.correction) && (
-                                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
-                                    {err.original && (
-                                      <span className="line-through text-destructive font-medium">
-                                        "{err.original}"
-                                      </span>
-                                    )}
-                                    {err.original && err.correction && (
-                                      <ChevronRight className="size-4 text-muted-foreground hidden sm:block" />
-                                    )}
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
+                                      {err.original && (
+                                        <span className="line-through text-destructive font-medium">
+                                          "{err.original}"
+                                        </span>
+                                      )}
+                                      {err.original && err.correction && (
+                                        <ChevronRight className="size-4 text-muted-foreground hidden sm:block" />
+                                      )}
+                                      {err.correction && (
+                                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                          "{err.correction}"
+                                        </span>
+                                      )}
+                                    </div>
                                     {err.correction && (
-                                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                        "{err.correction}"
-                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => reproducirTextoTTS(err.correction)}
+                                        className="text-xs text-muted-foreground hover:text-primary transition-colors p-1 cursor-pointer"
+                                        title="Escuchar corrección"
+                                        aria-label={`Escuchar corrección: ${err.correction}`}
+                                      >
+                                        <Volume2 className="size-4" />
+                                      </button>
                                     )}
                                   </div>
                                 )}
@@ -1844,15 +1857,26 @@ export default function SpeakingPage() {
                                       "{sug.original_word}"
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-base font-semibold text-primary">
-                                      "{sug.better_alternative}"
-                                    </span>
-                                    {sug.ipa && (
-                                      <span className="font-mono text-xs text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded">
-                                        /{sug.ipa.replace(/^\/|\/$/g, "")}/
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-base font-semibold text-primary">
+                                        "{sug.better_alternative}"
                                       </span>
-                                    )}
+                                      {sug.ipa && (
+                                        <span className="font-mono text-xs text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded">
+                                          /{sug.ipa.replace(/^\/|\/$/g, "")}/
+                                        </span>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => reproducirTextoTTS(sug.better_alternative)}
+                                      className="text-xs text-muted-foreground hover:text-primary transition-colors p-1 cursor-pointer"
+                                      title="Escuchar pronunciación"
+                                      aria-label={`Escuchar pronunciación de ${sug.better_alternative}`}
+                                    >
+                                      <Volume2 className="size-4" />
+                                    </button>
                                   </div>
                                   {sug.traduccion_es && (
                                     <div className="text-xs text-foreground font-medium">
@@ -1862,9 +1886,22 @@ export default function SpeakingPage() {
                                       </span>
                                     </div>
                                   )}
-                                  <p className="text-xs text-muted-foreground italic">
-                                    Ej: {sug.example_sentence}
-                                  </p>
+                                  {sug.example_sentence && (
+                                    <div className="flex items-start justify-between gap-2">
+                                      <p className="text-xs text-muted-foreground italic flex-1">
+                                        Ej: {sug.example_sentence}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => reproducirTextoTTS(sug.example_sentence)}
+                                        className="text-muted-foreground hover:text-primary transition-colors p-0.5 cursor-pointer shrink-0"
+                                        title="Escuchar oración de ejemplo"
+                                        aria-label="Escuchar oración de ejemplo"
+                                      >
+                                        <Volume2 className="size-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
                                   {sug.example_translation_es && (
                                     <p className="text-xs text-muted-foreground/80 italic pl-2.5 border-l-2 border-primary/30">
                                       {sug.example_translation_es}
@@ -1957,9 +1994,20 @@ export default function SpeakingPage() {
                                     </button>
                                   </div>
                                   {puente.ejemplo && (
-                                    <p className="text-xs text-muted-foreground italic">
-                                      Ej: {puente.ejemplo}
-                                    </p>
+                                    <div className="flex items-start justify-between gap-2">
+                                      <p className="text-xs text-muted-foreground italic flex-1">
+                                        Ej: {puente.ejemplo}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => reproducirTextoTTS(puente.ejemplo)}
+                                        className="text-muted-foreground hover:text-primary transition-colors p-0.5 cursor-pointer shrink-0"
+                                        title="Escuchar oración de ejemplo"
+                                        aria-label="Escuchar oración de ejemplo"
+                                      >
+                                        <Volume2 className="size-3.5" />
+                                      </button>
+                                    </div>
                                   )}
                                   {puente.ejemplo_espanol && (
                                     <p className="text-xs text-muted-foreground/80 italic pl-2.5 border-l-2 border-primary/30">
