@@ -511,17 +511,27 @@ export default function ModalAnki({
         return;
       }
 
-      // Guardar vocabulario al local DB si es historia (Lógica antigua mantenida)
-      if (origen === "historia") {
+      // Guardar vocabulario al local DB si es historia o speaking
+      if (origen === "historia" || origen === "speaking") {
         try {
-          const palabrasNuevas = cartas.map((c) =>
-            c.frente.replace(/\(.*\)/g, "").trim(),
-          );
-          await fetch("/api/vocabulario", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ palabras: palabrasNuevas }),
+          const palabrasNuevas = cartas.flatMap((c) => {
+            const list: string[] = [];
+            if (c.palabra_clave && c.palabra_clave.trim()) {
+              list.push(c.palabra_clave.trim());
+            }
+            if (c.frente) {
+              const limpio = c.frente.replace(/\(.*\)/g, "").trim();
+              if (limpio) list.push(limpio);
+            }
+            return list;
           });
+          if (palabrasNuevas.length > 0) {
+            await fetch("/api/vocabulario", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ palabras: palabrasNuevas }),
+            });
+          }
         } catch (e) {
           console.error("Error BD local", e);
         }

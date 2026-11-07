@@ -176,6 +176,8 @@ export default function SpeakingPage() {
   const [cartasAExportar, setCartasAExportar] = useState<CartaAnki[]>([]);
   const [pendingAnkiKey, setPendingAnkiKey] = useState<string | null>(null);
   const [generandoCartaAnki, setGenerandoCartaAnki] = useState(false);
+  const [palabrasEnAnki, setPalabrasEnAnki] = useState<string[]>([]);
+  const [palabraSeleccionadaPendiente, setPalabraSeleccionadaPendiente] = useState<string | null>(null);
   const [addedAnkiKeys, setAddedAnkiKeys] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem("speaking_anki_added");
@@ -216,7 +218,22 @@ export default function SpeakingPage() {
   useEffect(() => {
     cargarTemas();
     cargarAnkiItems();
+    cargarVocabulario();
   }, []);
+
+  const cargarVocabulario = async () => {
+    try {
+      const res = await fetch("/api/vocabulario");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setPalabrasEnAnki(data);
+        }
+      }
+    } catch (err) {
+      console.error("Error al cargar vocabulario de Anki:", err);
+    }
+  };
 
   const cargarAnkiItems = async () => {
     try {
@@ -907,6 +924,7 @@ export default function SpeakingPage() {
   ) => {
     if (generandoCartaAnki) return;
     setGenerandoCartaAnki(true);
+    setPalabraSeleccionadaPendiente(palabra);
     try {
       const res = await fetch("/proponer_carta_unica", {
         method: "POST",
@@ -920,12 +938,15 @@ export default function SpeakingPage() {
       const data = await res.json();
       if (data.error) {
         alert(data.error);
+        setPalabraSeleccionadaPendiente(null);
       } else if (!data.cartas || data.cartas.length === 0) {
         alert("No se pudo generar la carta.");
+        setPalabraSeleccionadaPendiente(null);
       } else {
         const cartasConSpeaking = data.cartas.map((c: any) => ({
           ...c,
           categoria: "Speaking",
+          palabra_clave: c.palabra_clave || palabra,
         }));
         setCartasAExportar(cartasConSpeaking);
         setAnkiModalOpen(true);
@@ -933,6 +954,7 @@ export default function SpeakingPage() {
     } catch (err) {
       console.error("Error al generar carta desde selección:", err);
       alert("Error de conexión al generar la carta.");
+      setPalabraSeleccionadaPendiente(null);
     } finally {
       setGenerandoCartaAnki(false);
     }
@@ -981,6 +1003,33 @@ export default function SpeakingPage() {
     // Limpieza si inicia con <br />
     html = html.replace(/^(?:<br\s*\/?>)+/, "");
     return html;
+  };
+
+  // Resalta palabras que ya están guardadas en Anki (igual que en Historias)
+  const resaltarPalabras = (textoIngles: string) => {
+    if (!textoIngles) return "";
+    let textoResaltado = textoIngles
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    if (!palabrasEnAnki || palabrasEnAnki.length === 0) return textoResaltado;
+
+    // Ordenar de mayor a menor longitud para evitar que subcadenas corten colocaciones
+    const palabrasOrdenadas = [...palabrasEnAnki]
+      .filter((p) => Boolean(p && p.trim()))
+      .sort((a, b) => b.length - a.length);
+
+    palabrasOrdenadas.forEach((palabra) => {
+      const pLimpia = palabra.replace(/\s*\(.*?\)\s*/g, "").trim();
+      if (!pLimpia) return;
+      const p = pLimpia.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(`\\b(${p})\\b`, "gi");
+      textoResaltado = textoResaltado.replace(
+        regex,
+        '<span class="bg-primary/20 text-primary px-1 rounded-sm cursor-help transition-colors hover:bg-primary/40 font-medium" title="Palabra guardada en Anki">$1</span>',
+      );
+    });
+    return textoResaltado;
   };
 
   // Helper para normalizar errores si la IA los separó en objetos consecutivos
@@ -2115,9 +2164,10 @@ export default function SpeakingPage() {
                         className="kindle-selectable font-serif text-base leading-relaxed text-foreground select-text"
                         data-en={currentResult.native_reformulation}
                         data-es=""
-                      >
-                        "{currentResult.native_reformulation}"
-                      </p>
+                        dangerouslySetInnerHTML={{
+                          __html: `"${resaltarPalabras(currentResult.native_reformulation)}"`,
+                        }}
+                      />
                       <p className="text-[11px] text-muted-foreground/75 italic">
                         💡 Selecciona cualquier palabra o expresión con el mouse para crear su carta con Anki.
                       </p>
@@ -2534,11 +2584,29 @@ export default function SpeakingPage() {
             cartasIniciales={cartasAExportar}
             chatId={0}
             origen="speaking"
-            onSuccess={() => {
+            onSuccess={(cartasInyectadas) => {
               if (pendingAnkiKey) {
                 markAsAdded(pendingAnkiKey);
                 setPendingAnkiKey(null);
               }
+              const nuevasPalabras: string[] = [];
+              if (palabraSeleccionadaPendiente) {
+                nuevasPalabras.push(palabraSeleccionadaPendiente);
+                setPalabraSeleccionadaPendiente(null);
+              }
+              if (cartasInyectadas && cartasInyectadas.length > 0) {
+                cartasInyectadas.forEach((c) => {
+                  if (c.palabra_clave) nuevasPalabras.push(c.palabra_clave);
+                  if (c.frente) {
+                    const clean = c.frente.replace(/\(.*\)/g, "").trim();
+                    if (clean) nuevasPalabras.push(clean);
+                  }
+                });
+              }
+              if (nuevasPalabras.length > 0) {
+                setPalabrasEnAnki((prev) => Array.from(new Set([...prev, ...nuevasPalabras])));
+              }
+              cargarVocabulario();
               alert("¡Carta exportada a Anki exitosamente!");
               setAnkiModalOpen(false);
             }}
