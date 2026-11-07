@@ -267,6 +267,7 @@ def proponer_cartas(req: ExtraerRequest, user_id: str = Depends(get_current_user
     - Gramatica y Teoria
     - Expresiones Nativas
     - Colocaciones
+    - Speaking
     - Otros
 
     REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos'):
@@ -539,9 +540,14 @@ async def inyectar_cartas(
                 "Gramatica y Teoria",
                 "Expresiones Nativas",
                 "Colocaciones",
+                "Speaking",
                 "Otros",
             ]
-            if categoria_elegida not in categorias_validas:
+            for cat in categorias_validas:
+                if categoria_elegida.lower() == cat.lower():
+                    categoria_elegida = cat
+                    break
+            else:
                 categoria_elegida = "Otros"
 
             nivel_cefr = str(carta.get("nivel_cefr", "B1")).strip().upper()
@@ -1177,7 +1183,7 @@ def proponer_carta_unica(
          * En "observacion": Explica detalladamente el contraste entre el sentido contextual y el sentido literal más común (ej: "Literalmente 'pull' es tirar o jalar, pero en la expresión 'pull a mob/crowd' se usa de forma figurada para significar convocar, liderar o atraer a un grupo grande de personas.").
 
     2. CATEGORÍAS VÁLIDAS:
-       "categoria" DEBE ser una de: Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Otros.
+       "categoria" DEBE ser una de: Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Speaking, Otros.
 
     3. LISTA DE EJEMPLOS ("ejemplos"):
        - Debes incluir exactamente 2 objetos en el arreglo "ejemplos":

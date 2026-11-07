@@ -49,7 +49,7 @@ class CartaPropuesta(BaseModel):
     )
     categoria: str = Field(
         default="Vocabulario",
-        description="Una de: Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Otros",
+        description="Una de: Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Speaking, Otros",
     )
     observacion: str = Field(
         default="",

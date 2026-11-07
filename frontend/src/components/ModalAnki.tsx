@@ -141,6 +141,7 @@ const CATEGORIAS_VALIDAS = [
   "Gramatica y Teoria",
   "Expresiones Nativas",
   "Colocaciones",
+  "Speaking",
   "Otros",
 ];
 
@@ -185,6 +186,8 @@ export default function ModalAnki({
         const ejemplosNorm = normalizarEjemplos(c);
         return {
           ...c,
+          categoria:
+            c.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario"),
           ejemplos: ejemplosNorm,
           ejemplo_ingles: ejemplosNorm.map((e) => e.en).join(" | "),
           ejemplo_espanol: ejemplosNorm.map((e) => e.es).join(" | "),
@@ -869,7 +872,7 @@ export default function ModalAnki({
                 <Label htmlFor="anki-category">Categoría</Label>
                 <Select
                   id="anki-category"
-                  value={card?.categoria || "Vocabulario"}
+                  value={card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}
                   onChange={(e) =>
                     handleFieldChange("categoria", e.target.value as any)
                   }
@@ -1187,8 +1190,8 @@ export default function ModalAnki({
               </div>
 
               <div className="pt-2.5 mt-3 border-t border-border/40 text-[10px] text-muted-foreground flex justify-between items-center shrink-0">
-                <span>Categoría: {card?.categoria || "Vocabulario"}</span>
-                <span>Mazo: TutorIA</span>
+                <span>Categoría: {card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}</span>
+                <span>Mazo: ingles_IA::{card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}</span>
               </div>
             </div>
 

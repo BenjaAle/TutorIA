@@ -765,7 +765,7 @@ export default function SpeakingPage() {
         ejemplo_ingles: "",
         ejemplo_espanol: "",
         termino_imagen: cleanWordForImage || err.correction,
-        categoria: "Gramatica y Teoria",
+        categoria: "Speaking",
       },
     ]);
     setAnkiModalOpen(true);
@@ -820,7 +820,7 @@ export default function SpeakingPage() {
         ejemplo_ingles: cleanExample,
         ejemplo_espanol: ejemploEsp,
         termino_imagen: cleanWord,
-        categoria: "Expresiones Nativas",
+        categoria: "Speaking",
         observacion: `Alternativa nativa a "${sug.original_word}": ${sug.explanation}`,
       },
     ]);
@@ -865,7 +865,7 @@ export default function SpeakingPage() {
         ejemplo_ingles: cleanExample,
         ejemplo_espanol: cleanExample ? ejemploEsp : "",
         termino_imagen: cleanWord,
-        categoria: "Vocabulario",
+        categoria: "Speaking",
         observacion: `Puente léxico (dijiste "${puente.dicho_espanol}"): ${puente.explicacion}`,
       },
     ]);
@@ -890,7 +890,7 @@ export default function SpeakingPage() {
         ejemplo_ingles: "",
         ejemplo_espanol: "",
         termino_imagen: cleanWord,
-        categoria: "Vocabulario",
+        categoria: "Speaking",
         observacion: item.tipo ? `Tipo: ${item.tipo}` : "Vocabulario sugerido para speaking",
       },
     ]);
