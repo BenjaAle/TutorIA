@@ -226,12 +226,8 @@ def normalizar_carta_propuesta(
         ex["es"] for ex in ejemplos if ex.get("es")
     )
 
-    if es_historia:
-        carta_dict["ejemplos_cloze"] = [True] + [False] * max(0, len(ejemplos) - 1)
-    elif not carta_dict.get("ejemplos_cloze"):
-        carta_dict["ejemplos_cloze"] = [
-            bool(ex.get("palabra_oculta")) for ex in ejemplos
-        ]
+    # Cloze es 100% voluntario por el usuario: por defecto ningún ejemplo se selecciona para cloze
+    carta_dict["ejemplos_cloze"] = [False] * len(ejemplos)
 
     return carta_dict
 

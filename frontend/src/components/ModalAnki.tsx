@@ -4,13 +4,16 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Image as ImageIcon,
   ImageOff,
   Loader2,
+  MousePointerClick,
   Puzzle,
   RotateCcw,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,6 +157,307 @@ interface PexelsFoto {
   photographer?: string;
 }
 
+interface ClozeWordSelectorProps {
+  sentence: string;
+  palabraOculta: string;
+  onChange: (newPalabraOculta: string) => void;
+  translation?: string;
+}
+
+function ClozeWordSelector({
+  sentence,
+  palabraOculta,
+  onChange,
+  translation: _translation,
+}: ClozeWordSelectorProps) {
+  // Tokenizar la oración preservando signos de puntuación y palabras limpias
+  const rawWords = (sentence || "").trim().split(/\s+/).filter(Boolean);
+
+  const tokens = rawWords.map((raw, idx) => {
+    const clean = raw.replace(/^[^\w']+|[^\w']+$/g, "").trim();
+    let leading = "";
+    let trailing = "";
+    if (clean) {
+      const startIdx = raw.indexOf(clean);
+      leading = raw.slice(0, startIdx);
+      trailing = raw.slice(startIdx + clean.length);
+    } else {
+      leading = raw;
+    }
+    return { id: idx, raw, clean, leading, trailing };
+  });
+
+  // Determinar qué índices de tokens están seleccionados actualmente
+  const targetWords = (palabraOculta || "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let selectedIndices: number[] = [];
+  if (targetWords.length > 0 && tokens.length > 0) {
+    // Buscar coincidencia consecutiva exacta
+    for (let start = 0; start <= tokens.length - targetWords.length; start++) {
+      let matches = true;
+      for (let offset = 0; offset < targetWords.length; offset++) {
+        if (tokens[start + offset].clean.toLowerCase() !== targetWords[offset]) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) {
+        selectedIndices = Array.from(
+          { length: targetWords.length },
+          (_, o) => start + o,
+        );
+        break;
+      }
+    }
+
+    // Fallback: si no coincide consecutivamente, marcar los tokens individuales coincidentes
+    if (selectedIndices.length === 0) {
+      tokens.forEach((tok, idx) => {
+        if (tok.clean && targetWords.includes(tok.clean.toLowerCase())) {
+          selectedIndices.push(idx);
+        }
+      });
+    }
+  }
+
+  // Manejador al hacer clic en una palabra
+  const handleTokenClick = (idx: number, e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!tokens[idx]?.clean) return;
+
+    if (selectedIndices.length === 0) {
+      onChange(tokens[idx].clean);
+      return;
+    }
+
+    const min = Math.min(...selectedIndices);
+    const max = Math.max(...selectedIndices);
+
+    // Si mantiene presionada la tecla Shift: seleccionar rango
+    if (e.shiftKey) {
+      const rangeStart = Math.min(min, idx);
+      const rangeEnd = Math.max(max, idx);
+      const phrase = tokens
+        .slice(rangeStart, rangeEnd + 1)
+        .map((t) => t.clean)
+        .filter(Boolean)
+        .join(" ");
+      onChange(phrase);
+      return;
+    }
+
+    // Si hace clic en un token ya seleccionado
+    if (selectedIndices.includes(idx)) {
+      if (selectedIndices.length === 1) {
+        // Deseleccionar único token
+        onChange("");
+      } else if (idx === min) {
+        // Deseleccionar el borde izquierdo
+        const phrase = tokens
+          .slice(min + 1, max + 1)
+          .map((t) => t.clean)
+          .filter(Boolean)
+          .join(" ");
+        onChange(phrase);
+      } else if (idx === max) {
+        // Deseleccionar el borde derecho
+        const phrase = tokens
+          .slice(min, max)
+          .map((t) => t.clean)
+          .filter(Boolean)
+          .join(" ");
+        onChange(phrase);
+      } else {
+        // Clic en una palabra intermedia: aislar solo esta palabra
+        onChange(tokens[idx].clean);
+      }
+      return;
+    }
+
+    // Si hace clic en un token adyacente a la selección actual (expandir frase/colocación)
+    if (idx === max + 1) {
+      const phrase = tokens
+        .slice(min, max + 2)
+        .map((t) => t.clean)
+        .filter(Boolean)
+        .join(" ");
+      onChange(phrase);
+      return;
+    }
+    if (idx === min - 1) {
+      const phrase = tokens
+        .slice(min - 1, max + 1)
+        .map((t) => t.clean)
+        .filter(Boolean)
+        .join(" ");
+      onChange(phrase);
+      return;
+    }
+
+    // Si hace clic en una palabra no adyacente: cambiar la selección a esta nueva palabra
+    onChange(tokens[idx].clean);
+  };
+
+  // Soporte para selección directa con el mouse arrastrando sobre la oración
+  const handleMouseUp = () => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return;
+    const text = selection.toString().trim();
+    if (!text) return;
+    const cleanText = text.replace(/^[^\w']+|[^\w']+$/g, "").trim();
+    if (
+      cleanText &&
+      sentence.toLowerCase().includes(cleanText.toLowerCase())
+    ) {
+      const escaped = cleanText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const match = sentence.match(new RegExp(escaped, "i"));
+      if (match) {
+        onChange(match[0]);
+      }
+    }
+  };
+
+  // Renderizar la vista previa del Cloze
+  const renderClozePreview = () => {
+    if (!sentence) return null;
+    if (!palabraOculta || selectedIndices.length === 0) {
+      return (
+        <span className="italic text-muted-foreground/80">
+          "{sentence}"{" "}
+          <span className="text-[11px] font-normal not-italic text-amber-600 dark:text-amber-400 ml-1">
+            (sin palabra oculta seleccionada)
+          </span>
+        </span>
+      );
+    }
+
+    const min = Math.min(...selectedIndices);
+    const max = Math.max(...selectedIndices);
+
+    const before = tokens.slice(0, min).map((t) => t.raw).join(" ");
+    const after = tokens.slice(max + 1).map((t) => t.raw).join(" ");
+
+    return (
+      <span className="leading-relaxed">
+        {before ? `${before} ` : ""}
+        <span className="inline-flex items-center px-2 py-0.5 rounded border border-primary/40 bg-primary/10 text-primary font-mono font-bold text-xs shadow-2xs">
+          [ {palabraOculta} ]
+        </span>
+        {after ? ` ${after}` : ""}
+      </span>
+    );
+  };
+
+  return (
+    <div className="p-3 rounded-xl bg-card border border-border/80 space-y-3 animate-in fade-in duration-150 shadow-2xs">
+      {/* Barra superior de estado */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Puzzle className="size-3.5 text-primary" />
+          <span className="text-xs font-semibold text-foreground">
+            Palabra o frase a ocultar:
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {palabraOculta ? (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary bg-primary/10 border border-primary/30 px-2.5 py-0.5 rounded-full shadow-2xs">
+                "{palabraOculta}"
+              </span>
+              <button
+                type="button"
+                onClick={() => onChange("")}
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                title="Quitar palabra oculta"
+              >
+                <X className="size-3" /> Limpiar
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium italic flex items-center gap-1">
+              <MousePointerClick className="size-3" /> Toca una o más palabras abajo
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Oración interactiva con palabras clickeables */}
+      <div
+        onMouseUp={handleMouseUp}
+        className="p-2.5 rounded-lg bg-muted/30 border border-border/50 text-sm leading-relaxed"
+      >
+        <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5 select-none flex items-center justify-between">
+          
+          {tokens.length > 1}
+        </p>
+        <div className="flex flex-wrap items-baseline gap-x-1 gap-y-1.5 pt-0.5">
+          {tokens.map((tok) => {
+            const isSelected = selectedIndices.includes(tok.id);
+
+            return (
+              <span key={tok.id} className="inline-flex items-baseline">
+                {tok.leading && (
+                  <span className="text-muted-foreground/70 select-none">
+                    {tok.leading}
+                  </span>
+                )}
+                {tok.clean ? (
+                  <button
+                    type="button"
+                    onClick={(e) => handleTokenClick(tok.id, e)}
+                    className={cn(
+                      "text-xs px-2 py-0.5 rounded-md transition-all cursor-pointer select-none font-medium",
+                      isSelected
+                        ? "bg-primary text-primary-foreground font-bold shadow-xs ring-2 ring-primary/30"
+                        : "bg-background text-foreground/85 hover:bg-primary/10 hover:text-primary border border-border/70 hover:border-primary/40",
+                    )}
+                    title={
+                      isSelected
+                        ? "Clic para deseleccionar"
+                        : "Clic para ocultar en Cloze"
+                    }
+                  >
+                    {tok.clean}
+                  </button>
+                ) : (
+                  <span className="text-muted-foreground">{tok.raw}</span>
+                )}
+                {tok.trailing && (
+                  <span className="text-muted-foreground/70 select-none">
+                    {tok.trailing}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Vista previa en vivo del Cloze */}
+      <div className="pt-2 border-t border-border/40 space-y-1">
+        <div className="flex items-center justify-between text-[10px] font-medium text-muted-foreground uppercase tracking-wider select-none">
+          <span className="flex items-center gap-1">
+            <Eye className="size-3 text-primary" /> Vista previa en el juego Cloze:
+          </span>
+          {palabraOculta && (
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold lowercase">
+              ✓ 1 hueco listo
+            </span>
+          )}
+        </div>
+        <div className="font-serif text-xs md:text-sm leading-relaxed text-foreground bg-muted/20 rounded-md p-2 border border-border/40">
+          {renderClozePreview()}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ModalAnki({
   isOpen,
   onClose,
@@ -193,13 +497,8 @@ export default function ModalAnki({
           ejemplo_espanol: ejemplosNorm.map((e) => e.es).join(" | "),
           reverso: (c.reverso || "").replace(/<br\s*\/?>/gi, "\n"),
           observacion: (c.observacion || "").replace(/<br\s*\/?>/gi, "\n"),
-          incluir_cloze: c.incluir_cloze ?? false,
-          ejemplos_cloze:
-            c.ejemplos_cloze && c.ejemplos_cloze.length > 0
-              ? c.ejemplos_cloze
-              : origen === "historia"
-                ? [true]
-                : ejemplosNorm.map((e) => Boolean(e.palabra_oculta)),
+          incluir_cloze: false,
+          ejemplos_cloze: ejemplosNorm.map(() => false),
           nivel_cefr: c.nivel_cefr || "B1",
           sin_imagen: c.sin_imagen ?? false,
           url_imagen: c.url_imagen || "",
@@ -370,11 +669,6 @@ export default function ModalAnki({
           ejemplos[exampleIndex] = {
             ...ejemplos[exampleIndex],
             palabra_oculta: match[1],
-          };
-        } else {
-          ejemplos[exampleIndex] = {
-            ...ejemplos[exampleIndex],
-            palabra_oculta: palabraBase,
           };
         }
       }
@@ -747,112 +1041,20 @@ export default function ModalAnki({
                         )}
                       </div>
 
-                      {/* Selector visual interactivo de palabra oculta para Cloze (sin corchetes) */}
+                      {/* Selector visual interactivo de palabra oculta para Cloze (sin corchetes y 100% por selección) */}
                       {Boolean(card?.ejemplos_cloze?.[i]) && (
-                        <div className="p-2.5 rounded-md bg-muted/40 border border-border/70 space-y-2 animate-in fade-in duration-150">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-foreground flex items-center gap-1">
-                              Palabra o frase a ocultar:
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                value={ex.palabra_oculta || ""}
-                                onChange={(e) =>
-                                  handleExampleFieldChange(
-                                    i,
-                                    "palabra_oculta",
-                                    e.target.value,
-                                  )
-                                }
-                                placeholder="Escribe o haz clic..."
-                                className="h-6 text-xs font-mono font-bold bg-background border border-border rounded px-2 text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary w-40"
-                              />
-                              {ex.palabra_oculta && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleExampleFieldChange(
-                                      i,
-                                      "palabra_oculta",
-                                      "",
-                                    )
-                                  }
-                                  className="text-[10px] text-muted-foreground hover:text-foreground underline cursor-pointer"
-                                  title="Limpiar selección"
-                                >
-                                  Limpiar
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Chips clickeables para seleccionar palabras de la frase con un solo toque */}
-                          {(() => {
-                            const palabras = (ex.en || "")
-                              .split(/\s+/)
-                              .map((p) => p.trim())
-                              .filter(Boolean);
-                            if (palabras.length === 0) return null;
-
-                            const seleccionActual = (
-                              ex.palabra_oculta || ""
-                            ).trim().toLowerCase();
-
-                            return (
-                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                <span className="text-[10px] text-muted-foreground mr-0.5 select-none">
-                                  Toca una palabra:
-                                </span>
-                                {palabras.map((p, pIdx) => {
-                                  const palabraLimpia = p.replace(
-                                    /^[^\w']+|[^\w']+$/g,
-                                    "",
-                                  );
-                                  const estaSeleccionada =
-                                    palabraLimpia &&
-                                    seleccionActual.split(/\s+/).includes(
-                                      palabraLimpia.toLowerCase(),
-                                    );
-
-                                  return (
-                                    <button
-                                      key={pIdx}
-                                      type="button"
-                                      onClick={() => {
-                                        if (!palabraLimpia) return;
-                                        if (
-                                          seleccionActual ===
-                                          palabraLimpia.toLowerCase()
-                                        ) {
-                                          handleExampleFieldChange(
-                                            i,
-                                            "palabra_oculta",
-                                            "",
-                                          );
-                                        } else {
-                                          handleExampleFieldChange(
-                                            i,
-                                            "palabra_oculta",
-                                            palabraLimpia,
-                                          );
-                                        }
-                                      }}
-                                      className={cn(
-                                        "text-[11px] px-1.5 py-0.5 rounded border transition-colors cursor-pointer select-none",
-                                        estaSeleccionada
-                                          ? "bg-primary text-primary-foreground border-primary font-bold shadow-2xs"
-                                          : "bg-background text-foreground/80 hover:bg-muted border-border hover:border-primary/50",
-                                      )}
-                                    >
-                                      {p}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            );
-                          })()}
-                        </div>
+                        <ClozeWordSelector
+                          sentence={ex.en || ""}
+                          palabraOculta={ex.palabra_oculta || ""}
+                          translation={ex.es || ""}
+                          onChange={(nuevaPalabra) =>
+                            handleExampleFieldChange(
+                              i,
+                              "palabra_oculta",
+                              nuevaPalabra,
+                            )
+                          }
+                        />
                       )}
                     </div>
                   </div>
