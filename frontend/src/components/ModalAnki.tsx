@@ -2,18 +2,8 @@ import { useState, useEffect } from "react";
 import {
   AlertTriangle,
   Check,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Image as ImageIcon,
-  ImageOff,
-  Loader2,
-  MousePointerClick,
   Puzzle,
-  RotateCcw,
-  Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,436 +16,33 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/field";
-import { cn } from "@/lib/utils";
 
-export interface EjemploCarta {
-  en: string;
-  es: string;
-  palabra_oculta?: string;
-}
+// Subcomponentes y tipos modulares
+import {
+  type CartaAnki,
+  type EjemploCarta,
+  type PexelsFoto,
+  CATEGORIAS_VALIDAS,
+  NIVELES_CEFR,
+  normalizarEjemplos,
+} from "./anki/types";
+import ClozeWordSelector from "./anki/ClozeWordSelector";
+import AnkiCardPreview from "./anki/AnkiCardPreview";
+import AnkiImagePicker from "./anki/AnkiImagePicker";
 
-export interface CartaAnki {
-  frente: string;
-  reverso: string;
-  palabra_clave?: string;
-  ejemplos?: EjemploCarta[];
-  ejemplo_ingles?: string;
-  ejemplo_espanol?: string;
-  termino_imagen: string;
-  url_imagen?: string;
-  sin_imagen?: boolean;
-  categoria: string;
-  observacion?: string;
-  incluir_cloze?: boolean;
-  ejemplos_cloze?: boolean[];
-  nivel_cefr?: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | string;
-}
+// Re-exportar tipos y utilidades para compatibilidad total en todo el proyecto
+export type { CartaAnki, EjemploCarta, PexelsFoto };
+export { CATEGORIAS_VALIDAS, NIVELES_CEFR, normalizarEjemplos };
+export { ClozeWordSelector, AnkiCardPreview, AnkiImagePicker };
 
-export function normalizarEjemplos(c: Partial<CartaAnki>): EjemploCarta[] {
-  if (Array.isArray(c.ejemplos) && c.ejemplos.length > 0) {
-    return c.ejemplos.map((ex) => ({
-      en: ex.en || "",
-      es: (ex.es || "").replace(/\[|\]/g, ""),
-      palabra_oculta: ex.palabra_oculta || "",
-    }));
-  }
-  const enList = (c.ejemplo_ingles || "")
-    .split("|")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const esList = (c.ejemplo_espanol || "")
-    .split("|")
-    .map((s) => s.trim().replace(/\[|\]/g, ""));
-  const count = Math.max(enList.length, esList.length);
-  if (count === 0) return [{ en: "", es: "", palabra_oculta: "" }];
-  return Array.from({ length: count }).map((_, idx) => ({
-    en: enList[idx] || "",
-    es: esList[idx] || "",
-    palabra_oculta: "",
-  }));
-}
-
-export const NIVELES_CEFR = [
-  {
-    id: "A1",
-    label: "A1",
-    desc: "Esencial",
-    color: "text-emerald-700 dark:text-emerald-300",
-    bg: "bg-emerald-500/10 dark:bg-emerald-500/20",
-    border: "border-emerald-500/30",
-  },
-  {
-    id: "A2",
-    label: "A2",
-    desc: "Básico",
-    color: "text-teal-700 dark:text-teal-300",
-    bg: "bg-teal-500/10 dark:bg-teal-500/20",
-    border: "border-teal-500/30",
-  },
-  {
-    id: "B1",
-    label: "B1",
-    desc: "Intermedio",
-    color: "text-blue-700 dark:text-blue-300",
-    bg: "bg-blue-500/10 dark:bg-blue-500/20",
-    border: "border-blue-500/30",
-  },
-  {
-    id: "B2",
-    label: "B2",
-    desc: "Intermedio Alto",
-    color: "text-purple-700 dark:text-purple-300",
-    bg: "bg-purple-500/10 dark:bg-purple-500/20",
-    border: "border-purple-500/30",
-  },
-  {
-    id: "C1",
-    label: "C1",
-    desc: "Avanzado",
-    color: "text-amber-700 dark:text-amber-300",
-    bg: "bg-amber-500/10 dark:bg-amber-500/20",
-    border: "border-amber-500/30",
-  },
-  {
-    id: "C2",
-    label: "C2",
-    desc: "Raro / Maestría",
-    color: "text-rose-700 dark:text-rose-300",
-    bg: "bg-rose-500/10 dark:bg-rose-500/20",
-    border: "border-rose-500/30",
-  },
-];
-
-// 2. Propiedades que nuestro componente espera recibir
-interface ModalAnkiProps {
+// Propiedades que el modal recibe
+export interface ModalAnkiProps {
   isOpen: boolean; // ¿El modal está visible u oculto?
   onClose: () => void; // Función para cerrar el modal
-  cartasIniciales: CartaAnki[]; // Las cartas que propuso Gemini
+  cartasIniciales: CartaAnki[]; // Las cartas propuestas
   chatId: number; // El ID del chat o historia (0 si es de selección libre)
   onSuccess?: (cartasInyectadas: CartaAnki[]) => void; // Acción opcional al terminar con éxito
-  origen?: "chat" | "historia" | "cloze" | "speaking"; // Opcional, para saber de dónde proviene
-}
-
-const CATEGORIAS_VALIDAS = [
-  "Vocabulario",
-  "Phrasal Verbs",
-  "Falsos Amigos",
-  "Verbos Irregulares",
-  "Gramatica y Teoria",
-  "Expresiones Nativas",
-  "Colocaciones",
-  "Speaking",
-  "Otros",
-];
-
-interface PexelsFoto {
-  id: number;
-  preview: string;
-  medium: string;
-  large: string;
-  alt: string;
-  photographer?: string;
-}
-
-interface ClozeWordSelectorProps {
-  sentence: string;
-  palabraOculta: string;
-  onChange: (newPalabraOculta: string) => void;
-  translation?: string;
-}
-
-function ClozeWordSelector({
-  sentence,
-  palabraOculta,
-  onChange,
-  translation: _translation,
-}: ClozeWordSelectorProps) {
-  // Tokenizar la oración preservando signos de puntuación y palabras limpias
-  const rawWords = (sentence || "").trim().split(/\s+/).filter(Boolean);
-
-  const tokens = rawWords.map((raw, idx) => {
-    const clean = raw.replace(/^[^\w']+|[^\w']+$/g, "").trim();
-    let leading = "";
-    let trailing = "";
-    if (clean) {
-      const startIdx = raw.indexOf(clean);
-      leading = raw.slice(0, startIdx);
-      trailing = raw.slice(startIdx + clean.length);
-    } else {
-      leading = raw;
-    }
-    return { id: idx, raw, clean, leading, trailing };
-  });
-
-  // Determinar qué índices de tokens están seleccionados actualmente
-  const targetWords = (palabraOculta || "")
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
-
-  let selectedIndices: number[] = [];
-  if (targetWords.length > 0 && tokens.length > 0) {
-    // Buscar coincidencia consecutiva exacta
-    for (let start = 0; start <= tokens.length - targetWords.length; start++) {
-      let matches = true;
-      for (let offset = 0; offset < targetWords.length; offset++) {
-        if (tokens[start + offset].clean.toLowerCase() !== targetWords[offset]) {
-          matches = false;
-          break;
-        }
-      }
-      if (matches) {
-        selectedIndices = Array.from(
-          { length: targetWords.length },
-          (_, o) => start + o,
-        );
-        break;
-      }
-    }
-
-    // Fallback: si no coincide consecutivamente, marcar los tokens individuales coincidentes
-    if (selectedIndices.length === 0) {
-      tokens.forEach((tok, idx) => {
-        if (tok.clean && targetWords.includes(tok.clean.toLowerCase())) {
-          selectedIndices.push(idx);
-        }
-      });
-    }
-  }
-
-  // Manejador al hacer clic en una palabra
-  const handleTokenClick = (idx: number, e: React.MouseEvent) => {
-    e.preventDefault();
-    if (!tokens[idx]?.clean) return;
-
-    if (selectedIndices.length === 0) {
-      onChange(tokens[idx].clean);
-      return;
-    }
-
-    const min = Math.min(...selectedIndices);
-    const max = Math.max(...selectedIndices);
-
-    // Si mantiene presionada la tecla Shift: seleccionar rango
-    if (e.shiftKey) {
-      const rangeStart = Math.min(min, idx);
-      const rangeEnd = Math.max(max, idx);
-      const phrase = tokens
-        .slice(rangeStart, rangeEnd + 1)
-        .map((t) => t.clean)
-        .filter(Boolean)
-        .join(" ");
-      onChange(phrase);
-      return;
-    }
-
-    // Si hace clic en un token ya seleccionado
-    if (selectedIndices.includes(idx)) {
-      if (selectedIndices.length === 1) {
-        // Deseleccionar único token
-        onChange("");
-      } else if (idx === min) {
-        // Deseleccionar el borde izquierdo
-        const phrase = tokens
-          .slice(min + 1, max + 1)
-          .map((t) => t.clean)
-          .filter(Boolean)
-          .join(" ");
-        onChange(phrase);
-      } else if (idx === max) {
-        // Deseleccionar el borde derecho
-        const phrase = tokens
-          .slice(min, max)
-          .map((t) => t.clean)
-          .filter(Boolean)
-          .join(" ");
-        onChange(phrase);
-      } else {
-        // Clic en una palabra intermedia: aislar solo esta palabra
-        onChange(tokens[idx].clean);
-      }
-      return;
-    }
-
-    // Si hace clic en un token adyacente a la selección actual (expandir frase/colocación)
-    if (idx === max + 1) {
-      const phrase = tokens
-        .slice(min, max + 2)
-        .map((t) => t.clean)
-        .filter(Boolean)
-        .join(" ");
-      onChange(phrase);
-      return;
-    }
-    if (idx === min - 1) {
-      const phrase = tokens
-        .slice(min - 1, max + 1)
-        .map((t) => t.clean)
-        .filter(Boolean)
-        .join(" ");
-      onChange(phrase);
-      return;
-    }
-
-    // Si hace clic en una palabra no adyacente: cambiar la selección a esta nueva palabra
-    onChange(tokens[idx].clean);
-  };
-
-  // Soporte para selección directa con el mouse arrastrando sobre la oración
-  const handleMouseUp = () => {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed) return;
-    const text = selection.toString().trim();
-    if (!text) return;
-    const cleanText = text.replace(/^[^\w']+|[^\w']+$/g, "").trim();
-    if (
-      cleanText &&
-      sentence.toLowerCase().includes(cleanText.toLowerCase())
-    ) {
-      const escaped = cleanText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const match = sentence.match(new RegExp(escaped, "i"));
-      if (match) {
-        onChange(match[0]);
-      }
-    }
-  };
-
-  // Renderizar la vista previa del Cloze
-  const renderClozePreview = () => {
-    if (!sentence) return null;
-    if (!palabraOculta || selectedIndices.length === 0) {
-      return (
-        <span className="italic text-muted-foreground/80">
-          "{sentence}"{" "}
-          <span className="text-[11px] font-normal not-italic text-amber-600 dark:text-amber-400 ml-1">
-            (sin palabra oculta seleccionada)
-          </span>
-        </span>
-      );
-    }
-
-    const min = Math.min(...selectedIndices);
-    const max = Math.max(...selectedIndices);
-
-    const before = tokens.slice(0, min).map((t) => t.raw).join(" ");
-    const after = tokens.slice(max + 1).map((t) => t.raw).join(" ");
-
-    return (
-      <span className="leading-relaxed">
-        {before ? `${before} ` : ""}
-        <span className="inline-flex items-center px-2 py-0.5 rounded border border-primary/40 bg-primary/10 text-primary font-mono font-bold text-xs shadow-2xs">
-          [ {palabraOculta} ]
-        </span>
-        {after ? ` ${after}` : ""}
-      </span>
-    );
-  };
-
-  return (
-    <div className="p-3 rounded-xl bg-card border border-border/80 space-y-3 animate-in fade-in duration-150 shadow-2xs">
-      {/* Barra superior de estado */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Puzzle className="size-3.5 text-primary" />
-          <span className="text-xs font-semibold text-foreground">
-            Palabra o frase a ocultar:
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {palabraOculta ? (
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary bg-primary/10 border border-primary/30 px-2.5 py-0.5 rounded-full shadow-2xs">
-                "{palabraOculta}"
-              </span>
-              <button
-                type="button"
-                onClick={() => onChange("")}
-                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-                title="Quitar palabra oculta"
-              >
-                <X className="size-3" /> Limpiar
-              </button>
-            </div>
-          ) : (
-            <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium italic flex items-center gap-1">
-              <MousePointerClick className="size-3" /> Toca una o más palabras abajo
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Oración interactiva con palabras clickeables */}
-      <div
-        onMouseUp={handleMouseUp}
-        className="p-2.5 rounded-lg bg-muted/30 border border-border/50 text-sm leading-relaxed"
-      >
-        <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5 select-none flex items-center justify-between">
-          
-          {tokens.length > 1}
-        </p>
-        <div className="flex flex-wrap items-baseline gap-x-1 gap-y-1.5 pt-0.5">
-          {tokens.map((tok) => {
-            const isSelected = selectedIndices.includes(tok.id);
-
-            return (
-              <span key={tok.id} className="inline-flex items-baseline">
-                {tok.leading && (
-                  <span className="text-muted-foreground/70 select-none">
-                    {tok.leading}
-                  </span>
-                )}
-                {tok.clean ? (
-                  <button
-                    type="button"
-                    onClick={(e) => handleTokenClick(tok.id, e)}
-                    className={cn(
-                      "text-xs px-2 py-0.5 rounded-md transition-all cursor-pointer select-none font-medium",
-                      isSelected
-                        ? "bg-primary text-primary-foreground font-bold shadow-xs ring-2 ring-primary/30"
-                        : "bg-background text-foreground/85 hover:bg-primary/10 hover:text-primary border border-border/70 hover:border-primary/40",
-                    )}
-                    title={
-                      isSelected
-                        ? "Clic para deseleccionar"
-                        : "Clic para ocultar en Cloze"
-                    }
-                  >
-                    {tok.clean}
-                  </button>
-                ) : (
-                  <span className="text-muted-foreground">{tok.raw}</span>
-                )}
-                {tok.trailing && (
-                  <span className="text-muted-foreground/70 select-none">
-                    {tok.trailing}
-                  </span>
-                )}
-              </span>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Vista previa en vivo del Cloze */}
-      <div className="pt-2 border-t border-border/40 space-y-1">
-        <div className="flex items-center justify-between text-[10px] font-medium text-muted-foreground uppercase tracking-wider select-none">
-          <span className="flex items-center gap-1">
-            <Eye className="size-3 text-primary" /> Vista previa en el juego Cloze:
-          </span>
-          {palabraOculta && (
-            <span className="text-emerald-600 dark:text-emerald-400 font-semibold lowercase">
-              ✓ 1 hueco listo
-            </span>
-          )}
-        </div>
-        <div className="font-serif text-xs md:text-sm leading-relaxed text-foreground bg-muted/20 rounded-md p-2 border border-border/40">
-          {renderClozePreview()}
-        </div>
-      </div>
-    </div>
-  );
+  origen?: "chat" | "historia" | "cloze" | "speaking"; // De dónde proviene
 }
 
 export default function ModalAnki({
@@ -466,7 +53,7 @@ export default function ModalAnki({
   onSuccess,
   origen,
 }: ModalAnkiProps) {
-  // 3. Estado local para manejar las cartas mientras el usuario las edita o borra
+  // Estado local para manejar las cartas mientras el usuario las edita o borra
   const [cartas, setCartas] = useState<CartaAnki[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [injectedLoading, setInjectedLoading] = useState(false);
@@ -568,33 +155,17 @@ export default function ModalAnki({
           setImageError(null);
         }
       }
-    } catch (err) {
-      console.error("Error buscando fotos en Pexels:", err);
+    } catch (e) {
+      console.error("Error buscando fotos en Pexels:", e);
     } finally {
       setBuscandoFotos(false);
     }
   };
 
-  // Buscar fotos automáticamente al cambiar de carta o cuando cambia el término
+  // Disparar búsqueda automática de Pexels si la carta actual no tiene foto cargada
   useEffect(() => {
     if (!isOpen || !currentTermino || currentSinImagen) return;
-
-    const cacheKey = currentTermino.toLowerCase();
-    if (pexelsCache[cacheKey]) {
-      if (
-        !cartas[currentIndex]?.url_imagen &&
-        pexelsCache[cacheKey].length > 0
-      ) {
-        setCartas((prev) =>
-          prev.map((c, idx) =>
-            idx === currentIndex
-              ? { ...c, url_imagen: pexelsCache[cacheKey][0].medium }
-              : c,
-          ),
-        );
-      }
-      return;
-    }
+    if (cartas[currentIndex]?.url_imagen) return;
 
     const timer = setTimeout(() => {
       buscarFotosPexels(currentTermino);
@@ -654,7 +225,7 @@ export default function ModalAnki({
       ejemplos.push({ en: "", es: "", palabra_oculta: "" });
     }
 
-    // Si se activa Cloze y no hay palabra_oculta, intentar deducir cuál palabra de la oración coincide
+    // Si se activa Cloze y no hay palabra_oculta, intentar deducir cuál palabra de la oración coincide con el frente
     if (valor && !ejemplos[exampleIndex]?.palabra_oculta) {
       const oracion = ejemplos[exampleIndex]?.en || "";
       const palabraBase = (card.frente || "")
@@ -757,7 +328,7 @@ export default function ModalAnki({
     }
   };
 
-  // 7. Enviar y procesar las cartas con el backend
+  // Enviar y procesar las cartas con el backend
   const handleConfirmarTodo = async (forzarSinImagen = false) => {
     if (cartas.length === 0) {
       alert("No hay cartas para enviar.");
@@ -776,7 +347,6 @@ export default function ModalAnki({
         }),
       });
 
-      // En caso de error, lo capturo con catch y retorno un objeto vacío
       const data = await res.json().catch(() => ({}));
 
       // Si el backend detectó que falló la imagen en alguna carta
@@ -833,7 +403,7 @@ export default function ModalAnki({
 
       setSent(true);
       if (onSuccess) onSuccess(cartas);
-      setTimeout(() => onClose(), 2000); // Cerramos tras un breve exito
+      setTimeout(() => onClose(), 2000);
     } catch (err) {
       alert("Error al conectar.");
     } finally {
@@ -895,35 +465,22 @@ export default function ModalAnki({
                 </p>
               </div>
             </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+            <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => handleConfirmarTodo(false)}
-                disabled={injectedLoading}
-                className="h-8 text-xs border-amber-500/40 hover:bg-amber-500/20"
-              >
-                <RotateCcw className="size-3.5 mr-1" />
-                {injectedLoading ? "Probando..." : "Reintentar"}
-              </Button>
-
-              <Button
-                type="button"
-                size="sm"
+                className="text-xs h-7 border-amber-500/40 hover:bg-amber-500/20"
                 onClick={() => handleConfirmarTodo(true)}
-                disabled={injectedLoading}
-                className="h-8 text-xs bg-amber-600 hover:bg-amber-700 text-white"
               >
-                {injectedLoading ? "Inyectando..." : "Inyectar de todos modos"}
+                Inyectar sin imagen
               </Button>
             </div>
           </div>
         )}
 
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_1.1fr] overflow-hidden">
-          {/* Formulario de edición */}
+          {/* Formulario de edición (Columna derecha) */}
           <div className="space-y-5 p-6 overflow-y-auto h-full order-2 md:order-2">
             <div className="flex justify-between items-center">
               <span className="text-sm font-medium text-muted-foreground">
@@ -1114,324 +671,51 @@ export default function ModalAnki({
               </div>
             </div>
 
-            {/* Selector e Imagen Pexels */}
-            <div className="rounded-lg border border-border p-3.5 bg-muted/20 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <ImageIcon className="size-3.5 text-primary" />
-                  <Label
-                    htmlFor="anki-pexels"
-                    className="text-xs font-semibold mb-0 cursor-pointer"
-                  >
-                    Imagen de Pexels
-                  </Label>
-                  {imageError && imageError.index === currentIndex && (
-                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                      ⚠️ No encontrada
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nuevoSinImg = !card?.sin_imagen;
-                    handleFieldChange("sin_imagen", nuevoSinImg);
-                    if (
-                      !nuevoSinImg &&
-                      !card?.url_imagen &&
-                      fotosDisponibles.length > 0
-                    ) {
-                      handleFieldChange(
-                        "url_imagen",
-                        fotosDisponibles[0].medium,
-                      );
-                    }
-                  }}
-                  className={cn(
-                    "text-[11px] font-medium px-2 py-0.5 rounded border transition-colors flex items-center gap-1 cursor-pointer",
-                    card?.sin_imagen
-                      ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
-                      : "bg-background text-muted-foreground hover:text-foreground border-border hover:bg-muted",
-                  )}
-                >
-                  {card?.sin_imagen ? (
-                    <>
-                      <ImageOff className="size-3" />
-                      Omitida (Sin imagen)
-                    </>
-                  ) : (
-                    <>
-                      <ImageOff className="size-3" />
-                      Quitar imagen
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div className="flex gap-2">
-                <Input
-                  id="anki-pexels"
-                  value={card?.termino_imagen || ""}
-                  onChange={(e) => {
-                    handleFieldChange("termino_imagen", e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      buscarFotosPexels(card?.termino_imagen || "", true);
-                    }
-                  }}
-                  disabled={Boolean(card?.sin_imagen)}
-                  placeholder="Buscar en inglés (ej. apple, sunset, dog)..."
-                  className={cn(
-                    "h-8 text-xs flex-1",
-                    imageError &&
-                      imageError.index === currentIndex &&
-                      "border-amber-500 focus-visible:ring-amber-500 bg-amber-500/10",
-                  )}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={
-                    Boolean(card?.sin_imagen) ||
-                    buscandoFotos ||
-                    !card?.termino_imagen?.trim()
-                  }
-                  onClick={() =>
-                    buscarFotosPexels(card?.termino_imagen || "", true)
-                  }
-                  className="h-8 px-2.5 text-xs shrink-0 cursor-pointer"
-                  title="Buscar en Pexels"
-                >
-                  {buscandoFotos ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Search className="size-3.5 mr-1" />
-                  )}
-                  Buscar
-                </Button>
-              </div>
-
-              {/* Miniaturas de selección */}
-              {!card?.sin_imagen && (
-                <div className="pt-0.5">
-                  {buscandoFotos ? (
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 pt-1">
-                      {[1, 2, 3, 4, 5, 6].map((n) => (
-                        <div
-                          key={n}
-                          className="aspect-4/3 rounded-md bg-muted animate-pulse border border-border/60"
-                        />
-                      ))}
-                    </div>
-                  ) : fotosDisponibles.length > 0 ? (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                        <span>Elige una foto para tu carta:</span>
-                        <span className="font-medium text-foreground/70">
-                          {fotosDisponibles.length} encontradas
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                        {fotosDisponibles.slice(0, 6).map((foto) => {
-                          const estaSeleccionada =
-                            card?.url_imagen === foto.medium ||
-                            (!card?.url_imagen &&
-                              fotosDisponibles[0]?.medium === foto.medium);
-
-                          return (
-                            <button
-                              key={foto.id}
-                              type="button"
-                              onClick={() => {
-                                handleFieldChange("url_imagen", foto.medium);
-                                handleFieldChange("sin_imagen", false);
-                                setImageError(null);
-                              }}
-                              className={cn(
-                                "group relative aspect-4/3 rounded-md overflow-hidden border transition-all cursor-pointer text-left focus:outline-hidden",
-                                estaSeleccionada
-                                  ? "ring-2 ring-primary border-primary shadow-xs"
-                                  : "border-border hover:border-primary/50 opacity-70 hover:opacity-100",
-                              )}
-                              title={foto.alt || "Seleccionar imagen"}
-                            >
-                              <img
-                                src={foto.preview || foto.medium}
-                                alt={foto.alt}
-                                className="w-full h-full object-cover"
-                                loading="lazy"
-                              />
-                              {estaSeleccionada && (
-                                <div className="absolute top-1 right-1 bg-primary text-primary-foreground rounded-full p-0.5 shadow-xs">
-                                  <Check className="size-2.5 stroke-[3]" />
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : card?.termino_imagen?.trim() ? (
-                    <p className="text-[11px] text-muted-foreground py-1 text-center italic">
-                      No se encontraron fotos para "{card.termino_imagen}".
-                      Prueba con otra palabra clave en inglés.
-                    </p>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Vista previa de la carta (Columna izquierda) */}
-          <div className="bg-muted/20 p-5 md:p-6 h-full flex flex-col justify-between overflow-y-auto relative order-1 md:order-1 border-b md:border-b-0 md:border-r border-border">
-            <div className="mb-3 flex items-center justify-between shrink-0">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Vista previa de la carta
-              </span>
-              {(() => {
-                const cefr =
-                  NIVELES_CEFR.find((n) => n.id === (card?.nivel_cefr || "B1")) ||
-                  NIVELES_CEFR[2];
-                return (
-                  <span
-                    className={cn(
-                      "text-[11px] font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1 shadow-2xs",
-                      cefr.bg,
-                      cefr.color,
-                      cefr.border,
-                    )}
-                  >
-                    Nivel {cefr.label} • {cefr.desc}
-                  </span>
-                );
-              })()}
-            </div>
-
-            <div className="flex flex-col rounded-xl border border-border bg-card p-4 sm:p-5 text-center shadow-sm justify-between my-auto">
-              <div className="space-y-3">
-                {/* Frente */}
-                <div className="py-1.5 border-b border-border/60">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block mb-0.5">
-                    Frente
-                  </span>
-                  <p className="font-serif text-xl sm:text-2xl font-bold text-foreground">
-                    {card?.frente || "Concepto"}
-                  </p>
-                </div>
-
-                {/* Reverso */}
-                <div className="py-1.5">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block mb-1.5">
-                    Reverso
-                  </span>
-
-                  {/* Previsualización de Imagen Pexels */}
-                  {!card?.sin_imagen && (
-                    card?.url_imagen ? (
-                      <div className="mb-2.5 overflow-hidden rounded-lg border border-border shadow-2xs max-h-36 bg-muted/20 flex items-center justify-center">
-                        <img
-                          src={card.url_imagen}
-                          alt={card.termino_imagen || "Imagen Pexels"}
-                          className="w-full h-28 sm:h-32 object-cover"
-                          loading="lazy"
-                        />
-                      </div>
-                    ) : buscandoFotos ? (
-                      <div className="mb-2.5 h-28 rounded-lg border border-dashed border-border/80 flex flex-col items-center justify-center text-xs text-muted-foreground gap-1.5 bg-muted/20 animate-pulse">
-                        <Loader2 className="size-4 animate-spin text-muted-foreground" />
-                        <span>Buscando imagen en Pexels...</span>
-                      </div>
-                    ) : null
-                  )}
-
-                  <p className="font-sans text-sm font-semibold text-foreground/90 leading-relaxed whitespace-pre-wrap">
-                    {card?.reverso?.replace(/<br\s*\/?>/gi, "\n") || "Definición"}
-                  </p>
-                </div>
-
-                {/* Ejemplos si existen */}
-                {(() => {
-                  const ejemplos =
-                    card?.ejemplos && card.ejemplos.length > 0
-                      ? card.ejemplos
-                      : (card?.ejemplo_ingles || "")
-                          .split("|")
-                          .map((s, idx) => ({
-                            en: s.trim(),
-                            es:
-                              (card?.ejemplo_espanol || "")
-                                .split("|")[idx]
-                                ?.trim() || "",
-                          }))
-                          .filter((e) => e.en);
-
-                  if (!ejemplos || ejemplos.length === 0) return null;
-
-                  return (
-                    <div className="space-y-1.5 text-left max-h-36 overflow-y-auto pr-1">
-                      {ejemplos.map((ex, idx) => (
-                        <div
-                          key={idx}
-                          className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-0.5"
-                        >
-                          <p className="font-serif text-foreground italic">
-                            "{ex.en.replace(/\[|\]/g, "").trim()}"
-                          </p>
-                          {ex.es && (
-                            <p className="text-muted-foreground font-sans text-[11px]">
-                              {ex.es.replace(/\[|\]/g, "")}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+            {/* Selector e Imagen Pexels (Subcomponente modular) */}
+            <AnkiImagePicker
+              card={card}
+              currentIndex={currentIndex}
+              imageError={imageError}
+              fotosDisponibles={fotosDisponibles}
+              buscandoFotos={buscandoFotos}
+              onTerminoChange={(nuevoTermino) =>
+                handleFieldChange("termino_imagen", nuevoTermino)
+              }
+              onBuscar={(termino, forzar) =>
+                buscarFotosPexels(termino, forzar)
+              }
+              onToggleSinImagen={() => {
+                const nuevoSinImg = !card?.sin_imagen;
+                handleFieldChange("sin_imagen", nuevoSinImg);
+                if (
+                  !nuevoSinImg &&
+                  !card?.url_imagen &&
+                  fotosDisponibles.length > 0
+                ) {
+                  handleFieldChange(
+                    "url_imagen",
+                    fotosDisponibles[0].medium,
                   );
-                })()}
-
-                {/* Nota de uso si existe */}
-                {card?.observacion && (
-                  <div className="text-left text-[11px] border-l-2 border-primary/50 bg-primary/5 p-2 rounded-r text-muted-foreground">
-                    <span className="font-semibold text-foreground">💡 Nota de uso: </span>
-                    {card.observacion}
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-2.5 mt-3 border-t border-border/40 text-[10px] text-muted-foreground flex justify-between items-center shrink-0">
-                <span>Categoría: {card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}</span>
-                <span>Mazo: ingles_IA::{card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}</span>
-              </div>
-            </div>
-
-            {/* Navigador de Cartas */}
-            {cartas.length > 1 && (
-              <div className="mt-3 flex items-center justify-between px-2 shrink-0">
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  disabled={currentIndex === 0}
-                  onClick={() => setCurrentIndex((c) => c - 1)}
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                <div className="text-sm font-medium">
-                  Carta {currentIndex + 1} de {cartas.length}
-                </div>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  disabled={currentIndex === cartas.length - 1}
-                  onClick={() => setCurrentIndex((c) => c + 1)}
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            )}
+                }
+              }}
+              onSelectFoto={(foto) => {
+                handleFieldChange("url_imagen", foto.medium);
+                handleFieldChange("sin_imagen", false);
+                setImageError(null);
+              }}
+            />
           </div>
+
+          {/* Vista previa de la carta (Columna izquierda - Subcomponente modular) */}
+          <AnkiCardPreview
+            card={card}
+            origen={origen}
+            buscandoFotos={buscandoFotos}
+            currentIndex={currentIndex}
+            totalCartas={cartas.length}
+            onPrev={() => setCurrentIndex((c) => c - 1)}
+            onNext={() => setCurrentIndex((c) => c + 1)}
+          />
         </div>
 
         <DialogFooter className="m-0 items-center rounded-none px-6 py-3.5 sm:justify-between border-t border-border bg-background shrink-0 z-10">
