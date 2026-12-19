@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import {
   AlertTriangle,
   Check,
+  EyeOff,
   Puzzle,
   Trash2,
 } from "lucide-react";
@@ -60,6 +61,7 @@ export default function ModalAnki({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [injectedLoading, setInjectedLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [ocultarEjemplos, setOcultarEjemplos] = useState(true);
   const [imageError, setImageError] = useState<{
     index: number;
     termino: string;
@@ -96,6 +98,7 @@ export default function ModalAnki({
     );
     setCurrentIndex(0);
     setSent(false);
+    setOcultarEjemplos(true);
     setImageError(null);
   }, [cartasIniciales, isOpen, origen]);
 
@@ -350,6 +353,7 @@ export default function ModalAnki({
           chat_id: chatId,
           cartas: cartasConIdioma,
           forzar_sin_imagen: forzarSinImagen,
+          ocultar_ejemplos: ocultarEjemplos,
         }),
       });
 
@@ -523,7 +527,7 @@ export default function ModalAnki({
             </div>
 
             <fieldset>
-              <legend className="mb-4 text-xs font-medium text-muted-foreground flex items-center justify-between w-full">
+              <legend className="mb-3 text-xs font-medium text-muted-foreground flex items-center justify-between w-full">
                 <span>
                   Frases de ejemplo{" "}
                   <span className="font-normal border rounded px-1 text-[10px] ml-1 bg-muted">
@@ -540,6 +544,41 @@ export default function ModalAnki({
                   +
                 </Button>
               </legend>
+
+              {/* Switch estilo spoiler Telegram para ocultar ejemplos en el idioma objetivo */}
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <EyeOff
+                    className="size-3.5 text-primary shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-foreground leading-tight">
+                      Ocultar ejemplos en {langConfig.name.toLowerCase()} (spoiler)
+                    </p>
+                    <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                      Muestra primero el español y revela el {langConfig.name.toLowerCase()} al hacer clic.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ocultarEjemplos}
+                  aria-label={`Ocultar ejemplos en ${langConfig.name.toLowerCase()}`}
+                  onClick={() => setOcultarEjemplos((prev) => !prev)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    ocultarEjemplos ? "bg-primary" : "bg-muted-foreground/30"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform ${
+                      ocultarEjemplos ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
               <div className="space-y-4">
                 {(card?.ejemplos || []).map((ex, i) => (
                   <div
@@ -550,12 +589,12 @@ export default function ModalAnki({
                       className="pt-2 flex justify-center font-serif text-[11px] font-bold text-muted-foreground/50 border-r border-muted pr-1"
                       title={`Ejemplo ${i + 1}`}
                     >
-                      EN
+                      {langConfig.label}
                     </span>
                     <Input
-                      aria-label={`Ejemplo ${i + 1} en inglés`}
+                      aria-label={`Ejemplo ${i + 1} en ${langConfig.name.toLowerCase()}`}
                       value={ex.en || ""}
-                      placeholder="Ejemplo en inglés..."
+                      placeholder={`Ejemplo en ${langConfig.name.toLowerCase()}...`}
                       className="h-8 shadow-none"
                       onChange={(e) =>
                         handleExampleFieldChange(i, "en", e.target.value)
@@ -717,6 +756,7 @@ export default function ModalAnki({
             card={card}
             origen={origen}
             buscandoFotos={buscandoFotos}
+            ocultarEjemplos={ocultarEjemplos}
             currentIndex={currentIndex}
             totalCartas={cartas.length}
             onPrev={() => setCurrentIndex((c) => c - 1)}

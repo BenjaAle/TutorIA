@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type CartaAnki, NIVELES_CEFR } from "./types";
@@ -8,6 +9,7 @@ export interface AnkiCardPreviewProps {
   card?: CartaAnki;
   origen?: "chat" | "historia" | "cloze" | "speaking";
   buscandoFotos?: boolean;
+  ocultarEjemplos?: boolean;
   currentIndex: number;
   totalCartas: number;
   onPrev: () => void;
@@ -18,12 +20,24 @@ export default function AnkiCardPreview({
   card,
   origen,
   buscandoFotos,
+  ocultarEjemplos = true,
   currentIndex,
   totalCartas,
   onPrev,
   onNext,
 }: AnkiCardPreviewProps) {
   const { langConfig } = useLanguage();
+  const [revealedExamples, setRevealedExamples] = useState<
+    Record<number, boolean>
+  >({});
+
+  useEffect(() => {
+    setRevealedExamples({});
+  }, [currentIndex, ocultarEjemplos]);
+
+  const toggleRevealExample = (idx: number) => {
+    setRevealedExamples((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
   const cefr =
     NIVELES_CEFR.find((n) => n.id === (card?.nivel_cefr || "B1")) ||
     NIVELES_CEFR[2];
@@ -100,22 +114,71 @@ export default function AnkiCardPreview({
 
           {/* Ejemplos si existen */}
           {ejemplos && ejemplos.length > 0 && (
-            <div className="space-y-1.5 text-left max-h-36 overflow-y-auto pr-1">
-              {ejemplos.map((ex, idx) => (
-                <div
-                  key={idx}
-                  className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-0.5"
-                >
-                  <p className="font-serif text-foreground italic">
-                    "{ex.en.replace(/\[|\]/g, "").trim()}"
-                  </p>
-                  {ex.es && (
-                    <p className="text-muted-foreground font-sans text-[11px]">
-                      {ex.es.replace(/\[|\]/g, "")}
+            <div className="space-y-1.5 text-left max-h-40 overflow-y-auto pr-1">
+              {ejemplos.map((ex, idx) => {
+                const textoTarget = ex.en.replace(/\[|\]/g, "").trim();
+                const textoEs = (ex.es || "").replace(/\[|\]/g, "").trim();
+                const usarSpoiler = ocultarEjemplos && Boolean(textoEs);
+                const revelado = Boolean(revealedExamples[idx]);
+
+                if (usarSpoiler) {
+                  return (
+                    <div
+                      key={idx}
+                      className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-1.5"
+                    >
+                      <p className="text-foreground/90 font-sans text-[11px]">
+                        {textoEs}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => toggleRevealExample(idx)}
+                        className="w-full text-left px-2 py-1.5 rounded bg-muted/70 hover:bg-muted transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                        title={
+                          revelado
+                            ? "Clic para volver a ocultar"
+                            : "Clic para revelar ejemplo"
+                        }
+                      >
+                        <span
+                          className={cn(
+                            "font-serif text-foreground italic transition-all duration-200",
+                            !revelado && "blur-[5px] opacity-60 select-none",
+                          )}
+                        >
+                          "{textoTarget}"
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground inline-flex items-center gap-1">
+                          {revelado ? (
+                            <EyeOff className="size-3" aria-hidden="true" />
+                          ) : (
+                            <>
+                              <Eye className="size-3" aria-hidden="true" />
+                              <span>Ver</span>
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={idx}
+                    className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-0.5"
+                  >
+                    <p className="font-serif text-foreground italic">
+                      "{textoTarget}"
                     </p>
-                  )}
-                </div>
-              ))}
+                    {textoEs && (
+                      <p className="text-muted-foreground font-sans text-[11px]">
+                        {textoEs}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 

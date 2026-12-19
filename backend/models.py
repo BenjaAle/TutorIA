@@ -89,6 +89,7 @@ class InyectarRequest(BaseModel):
     chat_id: int
     cartas: list
     forzar_sin_imagen: bool = False
+    ocultar_ejemplos: bool = True
 
 
 class NuevaHistoria(BaseModel):

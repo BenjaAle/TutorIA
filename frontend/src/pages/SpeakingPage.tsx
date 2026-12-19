@@ -1411,7 +1411,7 @@ export default function SpeakingPage() {
                           >
                             <Mic className="size-9" />
                           </button>
-                          <span className="text-xs font-medium text-muted-foreground">Toca para hablar</span>
+                          {/*<span className="text-xs font-medium text-muted-foreground">Toca para hablar</span>*/}
                         </div>
                       ) : (
                         /* Estado 2: Grabando / En Pausa con Controles: Descartar, Detener y Pausar/Reanudar */

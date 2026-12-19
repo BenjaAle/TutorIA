@@ -50,6 +50,43 @@ def md_a_html(texto: str) -> str:
     return texto.replace("\r\n", "<br>").replace("\n", "<br>")
 
 
+def renderizar_ejemplo_html(
+    oracion_en_html: str,
+    oracion_es_html: str,
+    audio_tag: str,
+    ocultar_ejemplo: bool = True,
+) -> str:
+    """Renderiza una oración de ejemplo para el reverso de Anki, con opción de spoiler estilo Telegram."""
+    if ocultar_ejemplo and oracion_es_html:
+        onclick_js = (
+            "var r=this.getAttribute('data-r')==='1';"
+            "this.setAttribute('data-r',r?'0':'1');"
+            "var s=this.querySelector('.ia-sp-txt');"
+            "var h=this.querySelector('.ia-sp-hint');"
+            "if(s){s.style.filter=r?'blur(6px)':'none';s.style.opacity=r?'0.6':'1';s.style.userSelect=r?'none':'text';}"
+            "if(h){h.style.display=r?'inline-block':'none';}"
+        )
+        return (
+            f"<div style='margin: 12px 0; padding: 10px 14px; border-radius: 10px; "
+            f"background: rgba(125, 125, 125, 0.08); text-align: left;'>"
+            f"<div style='margin-bottom: 6px;'><i>{oracion_es_html}</i></div>"
+            f"<div data-r='0' onclick=\"{onclick_js}\" "
+            f"style='cursor: pointer; padding: 7px 10px; border-radius: 8px; "
+            f"background: rgba(125, 125, 125, 0.14); -webkit-tap-highlight-color: transparent;'>"
+            f"<span class='ia-sp-txt' style='filter: blur(6px); opacity: 0.6; user-select: none; "
+            f"transition: filter 0.2s ease, opacity 0.2s ease; display: inline-block;'>"
+            f"{oracion_en_html}</span>"
+            f"<span class='ia-sp-hint' style='font-size: 0.78em; opacity: 0.75; margin-left: 8px; "
+            f"font-style: italic; display: inline-block;'>👁️ tocar para revelar</span>"
+            f"</div>"
+            f"{audio_tag}"
+            f"</div>"
+        )
+    if oracion_es_html:
+        return f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{audio_tag}"
+    return f"<br><br>{oracion_en_html}{audio_tag}"
+
+
 def generar_badge_cefr(nivel: str) -> str:
     """Genera una píldora visual en HTML con el nivel CEFR y color correspondiente para el reverso de la carta."""
     nivel_up = str(nivel).strip().upper()
@@ -756,10 +793,15 @@ async def inyectar_cartas(
                             os.remove(nombre_archivo_ejemplo)
 
                 # añadir el ejemplo, su traduccion y el audio al reverso de la carta (por cada oracion j)
-                if oracion_es_html:
-                    texto_reverso_final += f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{audio_tag}"
-                else:
-                    texto_reverso_final += f"<br><br>{oracion_en_html}{audio_tag}"
+                ocultar_este_ejemplo = bool(
+                    carta.get("ocultar_ejemplos", req.ocultar_ejemplos)
+                )
+                texto_reverso_final += renderizar_ejemplo_html(
+                    oracion_en_html,
+                    oracion_es_html,
+                    audio_tag,
+                    ocultar_ejemplo=ocultar_este_ejemplo,
+                )
 
                 # Guardar la oración base en memoria para ejercicios cloze (evaluación por ejemplo)
                 ejemplos_cloze = carta.get("ejemplos_cloze", [])
@@ -1110,10 +1152,15 @@ async def exportar_apkg(
                         else ""
                     )
 
-                    if oracion_es_html:
-                        texto_reverso_final += f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{audio_tag}"
-                    else:
-                        texto_reverso_final += f"<br><br>{oracion_en_html}{audio_tag}"
+                    ocultar_este_ejemplo = bool(
+                        carta.get("ocultar_ejemplos", req.ocultar_ejemplos)
+                    )
+                    texto_reverso_final += renderizar_ejemplo_html(
+                        oracion_en_html,
+                        oracion_es_html,
+                        audio_tag,
+                        ocultar_ejemplo=ocultar_este_ejemplo,
+                    )
 
                     # Guardar la oración en la DB para ejercicios cloze (evaluación por ejemplo)
                     ejemplos_cloze = carta.get("ejemplos_cloze", [])
