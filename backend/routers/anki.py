@@ -40,6 +40,198 @@ from languages import get_current_language, get_language_config
 
 router = APIRouter()
 
+TUTORIA_MODEL_NAME = "TutorIA_Vocabulario"
+TUTORIA_MODEL_ID = 1607392320
+TUTORIA_MODEL_FIELDS = [
+    "Palabra",
+    "IPA",
+    "AudioPalabra",
+    "PalabraEscritura",
+    "Significado",
+    "Imagen",
+    "Ejemplos",
+    "NotaUso",
+    "NivelCEFR",
+    "ActivarEscritura",
+]
+
+TUTORIA_MODEL_CSS = """
+.card {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 18px;
+  text-align: center;
+  line-height: 1.5;
+}
+.tutoria-card {
+  max-width: 620px;
+  margin: 0 auto;
+}
+.tutoria-word {
+  font-size: 1.65em;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.tutoria-ipa {
+  font-size: 0.95em;
+  opacity: 0.72;
+  font-family: "Lucida Sans Unicode", "DejaVu Sans", monospace;
+  margin-bottom: 10px;
+}
+.tutoria-audio {
+  margin: 10px 0;
+}
+.tutoria-img img {
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  object-fit: cover;
+}
+.tutoria-cefr {
+  margin-bottom: 6px;
+}
+.tutoria-meaning {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.tutoria-badge-mode {
+  display: inline-block;
+  font-size: 0.72em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #3b82f6;
+  margin-bottom: 12px;
+}
+.tutoria-typebox {
+  margin: 16px auto 6px;
+  max-width: 420px;
+}
+#typeans {
+  font-size: 1.05em !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  text-align: center;
+}
+.tutoria-type-result {
+  margin: 12px auto;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(125, 125, 125, 0.1);
+  font-size: 1.1em;
+}
+.tutoria-examples {
+  margin-top: 10px;
+}
+.tutoria-note {
+  margin-top: 12px;
+}
+""".strip()
+
+TUTORIA_CARD_TEMPLATES_ANKICONNECT = [
+    {
+        "Name": "Reconocimiento",
+        "Front": (
+            "<div class='tutoria-card'>"
+            "<div class='tutoria-word'>{{Palabra}}</div>"
+            "{{#IPA}}<div class='tutoria-ipa'>{{IPA}}</div>{{/IPA}}"
+            "{{#AudioPalabra}}<div class='tutoria-audio'>{{AudioPalabra}}</div>{{/AudioPalabra}}"
+            "</div>"
+        ),
+        "Back": (
+            "{{FrontSide}}<hr id='answer'>"
+            "<div class='tutoria-card'>"
+            "{{#Imagen}}<div class='tutoria-img'>{{Imagen}}</div>{{/Imagen}}"
+            "{{#NivelCEFR}}<div class='tutoria-cefr'>{{NivelCEFR}}</div>{{/NivelCEFR}}"
+            "<div class='tutoria-meaning'>{{Significado}}</div>"
+            "{{#Ejemplos}}<div class='tutoria-examples'>{{Ejemplos}}</div>{{/Ejemplos}}"
+            "{{#NotaUso}}<div class='tutoria-note'>{{NotaUso}}</div>{{/NotaUso}}"
+            "</div>"
+        ),
+    },
+    {
+        "Name": "Escritura",
+        "Front": (
+            "{{#ActivarEscritura}}"
+            "<div class='tutoria-card'>"
+            "<div class='tutoria-badge-mode'>✍️ Escribe la respuesta</div>"
+            "{{#Imagen}}<div class='tutoria-img'>{{Imagen}}</div>{{/Imagen}}"
+            "{{#NivelCEFR}}<div class='tutoria-cefr'>{{NivelCEFR}}</div>{{/NivelCEFR}}"
+            "<div class='tutoria-meaning'>{{Significado}}</div>"
+            "{{#AudioPalabra}}<div class='tutoria-audio'>{{AudioPalabra}}</div>{{/AudioPalabra}}"
+            "<div class='tutoria-typebox'>{{type:PalabraEscritura}}</div>"
+            "</div>"
+            "{{/ActivarEscritura}}"
+        ),
+        "Back": (
+            "<div class='tutoria-card'>"
+            "<div class='tutoria-badge-mode'>✍️ Corrección letra por letra</div>"
+            "{{#Imagen}}<div class='tutoria-img'>{{Imagen}}</div>{{/Imagen}}"
+            "<div class='tutoria-meaning'>{{Significado}}</div>"
+            "<div class='tutoria-type-result'>{{type:PalabraEscritura}}</div>"
+            "<hr id='answer'>"
+            "<div class='tutoria-word'>{{Palabra}}</div>"
+            "{{#IPA}}<div class='tutoria-ipa'>{{IPA}}</div>{{/IPA}}"
+            "{{#AudioPalabra}}<div class='tutoria-audio'>{{AudioPalabra}}</div>{{/AudioPalabra}}"
+            "{{#Ejemplos}}<div class='tutoria-examples'>{{Ejemplos}}</div>{{/Ejemplos}}"
+            "{{#NotaUso}}<div class='tutoria-note'>{{NotaUso}}</div>{{/NotaUso}}"
+            "</div>"
+        ),
+    },
+]
+
+TUTORIA_CARD_TEMPLATES_GENANKI = [
+    {"name": t["Name"], "qfmt": t["Front"], "afmt": t["Back"]}
+    for t in TUTORIA_CARD_TEMPLATES_ANKICONNECT
+]
+
+
+def separar_palabra_e_ipa(frente: str) -> tuple[str, str, str]:
+    """
+    Separa el texto del frente en:
+    - palabra_visible: el término sin la transcripción IPA (mantiene notas gramaticales ej. '(Separable)')
+    - ipa: solo la transcripción IPA (ej. '/obɾiˈɡadu/')
+    - palabra_escritura_default: texto limpio listo para {{type:PalabraEscritura}}
+    """
+    raw = str(frente or "").strip()
+    if not raw:
+        return "", "", ""
+
+    ipa_matches = re.findall(r"\(\s*(/[^)]+/)\s*\)", raw)
+    ipa = " ".join(m.strip() for m in ipa_matches).strip()
+
+    palabra_visible = re.sub(r"\s*\(\s*/[^)]+/\s*\)", "", raw).strip()
+    if not palabra_visible:
+        palabra_visible = raw
+
+    palabra_escritura = (
+        re.sub(r"\(.*?\)", "", palabra_visible)
+        .replace("**", "")
+        .replace("*", "")
+        .strip()
+    )
+    palabra_escritura = re.sub(r"\s{2,}", " ", palabra_escritura)
+
+    return palabra_visible, ipa, palabra_escritura
+
+
+def asegurar_modelo_tutoria():
+    """Crea automáticamente el tipo de nota TutorIA_Vocabulario en Anki si aún no existe."""
+    modelos_existentes = invoke_anki("modelNames") or []
+    if TUTORIA_MODEL_NAME not in modelos_existentes:
+        invoke_anki(
+            "createModel",
+            modelName=TUTORIA_MODEL_NAME,
+            inOrderFields=TUTORIA_MODEL_FIELDS,
+            css=TUTORIA_MODEL_CSS,
+            isCloze=False,
+            cardTemplates=TUTORIA_CARD_TEMPLATES_ANKICONNECT,
+        )
+
 
 def md_a_html(texto: str) -> str:
     """Convierte formato markdown (**negrita**, *cursiva*, saltos de línea) a HTML para Anki."""
@@ -57,50 +249,72 @@ def renderizar_ejemplo_html(
     ocultar_ejemplo: bool = True,
     oracion_ipa_html: str = "",
 ) -> str:
-    """Renderiza una oración de ejemplo para el reverso de Anki, con opción de spoiler estilo Telegram y botón colapsable de IPA."""
-    ipa_bloque = ""
-    if oracion_ipa_html:
-        ipa_bloque = (
-            f"<details style='margin-top: 6px; text-align: left;'>"
-            f"<summary style='cursor: pointer; display: inline-block; font-size: 0.78em; "
-            f"padding: 2px 9px; border-radius: 999px; background: rgba(125, 125, 125, 0.14); "
-            f"user-select: none; -webkit-tap-highlight-color: transparent;'>🗣️ IPA</summary>"
-            f"<div style='margin-top: 5px; font-family: monospace; font-size: 0.85em; "
-            f"opacity: 0.88; padding: 5px 9px; border-radius: 6px; "
-            f"background: rgba(125, 125, 125, 0.08); line-height: 1.45;'>"
-            f"{oracion_ipa_html}</div>"
-            f"</details>"
-        )
+    """Renderiza una oración de ejemplo para el reverso de Anki, con opción de spoiler estilo Telegram y botón independiente de IPA."""
+    ipa_toggle_js = (
+        "event.stopPropagation();"
+        "var box=this.nextElementSibling;"
+        "if(box){box.style.display=box.style.display==='block'?'none':'block';}"
+    )
 
     if ocultar_ejemplo and oracion_es_html:
-        onclick_js = (
+        ipa_bloque = ""
+        if oracion_ipa_html:
+            ipa_bloque = (
+                f"<div class='ia-ipa-wrap' style='display: none; margin-top: 6px; text-align: left;'>"
+                f"<span onclick=\"{ipa_toggle_js}\" "
+                f"style='cursor: pointer; display: inline-block; font-size: 0.78em; "
+                f"padding: 2px 9px; border-radius: 999px; background: rgba(125, 125, 125, 0.16); "
+                f"user-select: none; -webkit-tap-highlight-color: transparent;'>🗣️ IPA</span>"
+                f"<div class='ia-ipa-txt' style='display: none; margin-top: 5px; font-family: monospace; "
+                f"font-size: 0.85em; opacity: 0.88; padding: 5px 9px; border-radius: 6px; "
+                f"background: rgba(125, 125, 125, 0.08); line-height: 1.45;'>"
+                f"{oracion_ipa_html}</div>"
+                f"</div>"
+            )
+
+        spoiler_onclick_js = (
             "var r=this.getAttribute('data-r')==='1';"
-            "this.setAttribute('data-r',r?'0':'1');"
+            "var next=!r;"
+            "this.setAttribute('data-r',next?'1':'0');"
             "var s=this.querySelector('.ia-sp-txt');"
-            "var h=this.querySelector('.ia-sp-hint');"
-            "if(s){s.style.filter=r?'blur(6px)':'none';s.style.opacity=r?'0.6':'1';s.style.userSelect=r?'none':'text';}"
-            "if(h){h.style.display=r?'inline-block':'none';}"
+            "if(s){s.style.filter=next?'none':'blur(6px)';s.style.opacity=next?'1':'0.6';s.style.userSelect=next?'text':'none';}"
+            "var card=this.parentElement;"
+            "var wrap=card?card.querySelector('.ia-ipa-wrap'):null;"
+            "if(wrap){wrap.style.display=next?'block':'none';if(!next){var t=wrap.querySelector('.ia-ipa-txt');if(t)t.style.display='none';}}"
         )
         return (
             f"<div style='margin: 12px 0; padding: 10px 14px; border-radius: 10px; "
             f"background: rgba(125, 125, 125, 0.08); text-align: left;'>"
             f"<div style='margin-bottom: 6px;'><i>{oracion_es_html}</i></div>"
-            f"<div data-r='0' onclick=\"{onclick_js}\" "
+            f"<div data-r='0' onclick=\"{spoiler_onclick_js}\" "
             f"style='cursor: pointer; padding: 7px 10px; border-radius: 8px; "
             f"background: rgba(125, 125, 125, 0.14); -webkit-tap-highlight-color: transparent;'>"
             f"<span class='ia-sp-txt' style='filter: blur(6px); opacity: 0.6; user-select: none; "
             f"transition: filter 0.2s ease, opacity 0.2s ease; display: inline-block;'>"
             f"{oracion_en_html}</span>"
-            f"<span class='ia-sp-hint' style='font-size: 0.78em; opacity: 0.75; margin-left: 8px; "
-            f"font-style: italic; display: inline-block;'>👁️ tocar para revelar</span>"
             f"</div>"
             f"{ipa_bloque}"
             f"{audio_tag}"
             f"</div>"
         )
+
+    ipa_bloque_visible = ""
+    if oracion_ipa_html:
+        ipa_bloque_visible = (
+            f"<div style='margin-top: 6px; text-align: left;'>"
+            f"<span onclick=\"{ipa_toggle_js}\" "
+            f"style='cursor: pointer; display: inline-block; font-size: 0.78em; "
+            f"padding: 2px 9px; border-radius: 999px; background: rgba(125, 125, 125, 0.16); "
+            f"user-select: none; -webkit-tap-highlight-color: transparent;'>🗣️ IPA</span>"
+            f"<div class='ia-ipa-txt' style='display: none; margin-top: 5px; font-family: monospace; "
+            f"font-size: 0.85em; opacity: 0.88; padding: 5px 9px; border-radius: 6px; "
+            f"background: rgba(125, 125, 125, 0.08); line-height: 1.45;'>"
+            f"{oracion_ipa_html}</div>"
+            f"</div>"
+        )
     if oracion_es_html:
-        return f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{ipa_bloque}{audio_tag}"
-    return f"<br><br>{oracion_en_html}{ipa_bloque}{audio_tag}"
+        return f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{ipa_bloque_visible}{audio_tag}"
+    return f"<br><br>{oracion_en_html}{ipa_bloque_visible}{audio_tag}"
 
 
 def generar_badge_cefr(nivel: str) -> str:
@@ -626,6 +840,7 @@ async def inyectar_cartas(
         # ------------------------------------------------------------------
         # ETAPA 2: INYECCIÓN SECUENCIAL A ANKI (Los archivos ya existen en disco)
         # ------------------------------------------------------------------
+        asegurar_modelo_tutoria()
         cartas_agregadas = 0
         cloze_inserts = []
 
@@ -674,26 +889,33 @@ async def inyectar_cartas(
             nombre_limpio = "".join(
                 c if c.isalnum() else "_" for c in texto_frente[:15]
             )
+            # Separar palabra visible, IPA y texto limpio para escritura ({{type:PalabraEscritura}})
+            palabra_visible, ipa_frente, palabra_escritura_default = separar_palabra_e_ipa(
+                texto_frente
+            )
+            palabra_escritura_final = (
+                str(carta.get("palabra_escritura", "")).strip()
+                or palabra_escritura_default
+            )
+            incluir_escritura = bool(carta.get("incluir_escritura", False)) and bool(
+                palabra_escritura_final
+            )
+
             # pasar campos de las cartas de markdown a HTML para que Anki los interprete correctamente
-            texto_frente_html = md_a_html(texto_frente)
+            palabra_html = md_a_html(palabra_visible)
+            ipa_html = md_a_html(ipa_frente) if ipa_frente else ""
             texto_reverso_base_html = md_a_html(texto_reverso_base)
             texto_ejemplo_html = md_a_html(texto_ejemplo)
-            traduccion_ejemplo = str(carta.get("ejemplo_espanol", "")).strip()
-            traduccion_ejemplo_html = md_a_html(traduccion_ejemplo)
 
             badge_cefr_html = generar_badge_cefr(nivel_cefr)
-
-            # <br> es salto de linea.
-            # si hay, es porque gemini envió una explicacion larga con saltos de linea, entonces no se le agrega negrita.
-            # si no hay, es porque gemini envió una definicion corta, entonces se le agrega negrita al reverso.
-            if "<br>" in texto_reverso_base_html:
-                texto_reverso_final = f"{badge_cefr_html}{texto_reverso_base_html}"
-            else:
-                texto_reverso_final = (
-                    f"{badge_cefr_html}<b>{texto_reverso_base_html}</b>"
-                )
+            significado_html = (
+                texto_reverso_base_html
+                if "<br>" in texto_reverso_base_html
+                else f"<b>{texto_reverso_base_html}</b>"
+            )
 
             # 1. IMAGEN DE PEXELS (previamente obtenida en Fase 0)
+            imagen_html = ""
             if i in imagenes_descargadas:
                 nombre_archivo_img, img_data = imagenes_descargadas[i]
                 try:
@@ -702,14 +924,12 @@ async def inyectar_cartas(
                         filename=nombre_archivo_img,
                         data=base64.b64encode(img_data).decode("utf-8"),
                     )
-                    texto_reverso_final = (
-                        f"<img src='{nombre_archivo_img}'><br><br>"
-                        + texto_reverso_final
-                    )
+                    imagen_html = f"<img src='{nombre_archivo_img}'>"
                 except Exception as err_media:
                     print(f"Error guardando imagen en Anki: {err_media}")
 
             # 2. VINCULAR AUDIO FRENTE (El archivo ya fue creado en la Fase 1)
+            audio_palabra_html = ""
             nombre_archivo_frente = f"ia_audio_frente_{nombre_limpio}_{i}.mp3"
 
             # verificamos que el archivo se creó correctamente antes de intentar abrirlo
@@ -724,7 +944,7 @@ async def inyectar_cartas(
                             data=base64.b64encode(f.read()).decode("utf-8"),
                         )
                     # formato para que anki esconda el texto para que dibuje el boton de play
-                    texto_frente_html += f" [sound:{nombre_archivo_frente}]"
+                    audio_palabra_html = f"[sound:{nombre_archivo_frente}]"
                 except:
                     pass
                 # terminado todo, se borran los archivos mp3
@@ -733,6 +953,7 @@ async def inyectar_cartas(
                         os.remove(nombre_archivo_frente)
 
             # 3. VINCULAR AUDIOS DE EJEMPLOS MÚLTIPLES
+            ejemplos_html = ""
             ejemplos_raw = carta.get("ejemplos")
             ejemplos_procesar = []
             if isinstance(ejemplos_raw, list) and len(ejemplos_raw) > 0:
@@ -821,11 +1042,11 @@ async def inyectar_cartas(
                         if os.path.exists(nombre_archivo_ejemplo):
                             os.remove(nombre_archivo_ejemplo)
 
-                # añadir el ejemplo, su traduccion y el audio al reverso de la carta (por cada oracion j)
+                # añadir el ejemplo, su traduccion y el audio al campo Ejemplos
                 ocultar_este_ejemplo = bool(
                     carta.get("ocultar_ejemplos", req.ocultar_ejemplos)
                 )
-                texto_reverso_final += renderizar_ejemplo_html(
+                ejemplos_html += renderizar_ejemplo_html(
                     oracion_en_html,
                     oracion_es_html,
                     audio_tag,
@@ -858,18 +1079,19 @@ async def inyectar_cartas(
                     except Exception as e:
                         print(f"Error insertando cloze: {e}")
 
-            # 4. AÑADIR OBSERVACIÓN / NOTA DE USO AL REVERSO (si existe)
+            # 4. AÑADIR OBSERVACIÓN / NOTA DE USO (si existe)
+            nota_uso_html = ""
             texto_observacion = str(carta.get("observacion", "")).strip()
             if texto_observacion:
                 texto_obs_html = md_a_html(texto_observacion)
-                texto_reverso_final += (
-                    f"<br><br><div style='text-align: left; font-size: 0.88em; border-left: 3px solid #3b82f6; "
+                nota_uso_html = (
+                    f"<div style='text-align: left; font-size: 0.88em; border-left: 3px solid #3b82f6; "
                     f"padding: 8px 12px; margin-top: 14px; background: rgba(125, 125, 125, 0.1); border-radius: 4px;'>"
                     f"💡 <b>Nota de uso / Matices:</b><br>{texto_obs_html}"
                     f"</div>"
                 )
 
-            # 5. INYECTAR A ANKI
+            # 5. INYECTAR A ANKI (Tipo de Nota TutorIA_Vocabulario con Tarjeta 2 condicional de Escritura)
             tags_carta = ["generado_por_ia_python"]
             if nivel_cefr:
                 tags_carta.append(f"cefr_{nivel_cefr.lower()}")
@@ -878,17 +1100,29 @@ async def inyectar_cartas(
                     c if c.isalnum() else "_" for c in categoria_elegida.lower()
                 )
                 tags_carta.append(f"cat_{cat_tag}")
+            if incluir_escritura:
+                tags_carta.append("modo_escritura")
+
+            campos_nota = {
+                "Palabra": palabra_html,
+                "IPA": ipa_html,
+                "AudioPalabra": audio_palabra_html,
+                "PalabraEscritura": palabra_escritura_final,
+                "Significado": significado_html,
+                "Imagen": imagen_html,
+                "Ejemplos": ejemplos_html,
+                "NotaUso": nota_uso_html,
+                "NivelCEFR": badge_cefr_html,
+                "ActivarEscritura": "1" if incluir_escritura else "",
+            }
 
             try:
                 invoke_anki(
                     "addNote",
                     note={
-                        "deckName": mazo_destino,  # mazo
-                        "modelName": NOMBRE_TIPO_CARTA,  # tipo de carta: basico
-                        "fields": {
-                            CAMPO_FRENTE: texto_frente_html,
-                            CAMPO_REVERSO: texto_reverso_final,
-                        },
+                        "deckName": mazo_destino,
+                        "modelName": TUTORIA_MODEL_NAME,
+                        "fields": campos_nota,
                         "options": {"allowDuplicate": False},
                         "tags": tags_carta,
                     },
@@ -898,18 +1132,20 @@ async def inyectar_cartas(
                 # por si hay una duplicada, se intenta inyectar la carta con un solo ejemplo en su frente
                 if texto_ejemplo and "duplicate" in str(e).lower():
                     primera_frase = texto_ejemplo_html.split("|")[0].strip()
-                    frente_alternativo = primera_frase
-                    reverso_alternativo = f"🎯 <b>Contexto original:</b> {texto_frente_html}<br><br>{texto_reverso_final}"
+                    campos_alt = {
+                        **campos_nota,
+                        "Palabra": primera_frase,
+                        "IPA": "",
+                        "Significado": f"🎯 <b>Contexto original:</b> {palabra_html}<br><br>{significado_html}",
+                        "ActivarEscritura": "",
+                    }
                     try:
                         invoke_anki(
                             "addNote",
                             note={
                                 "deckName": mazo_destino,
-                                "modelName": NOMBRE_TIPO_CARTA,
-                                "fields": {
-                                    CAMPO_FRENTE: frente_alternativo,
-                                    CAMPO_REVERSO: reverso_alternativo,
-                                },
+                                "modelName": TUTORIA_MODEL_NAME,
+                                "fields": campos_alt,
                                 "options": {"allowDuplicate": False},
                                 "tags": ["generado_por_ia_python", "frase_contexto"],
                             },
@@ -973,20 +1209,11 @@ async def exportar_apkg(
         archivos_generados = []
 
         my_model = genanki.Model(
-            1607392319,
-            "TutorIA Model",
-            fields=[
-                {"name": "Frente"},
-                {"name": "Reverso"},
-            ],
-            templates=[
-                {
-                    "name": "Card 1",
-                    "qfmt": "{{Frente}}",
-                    "afmt": '{{FrontSide}}<hr id="answer">{{Reverso}}',
-                },
-            ],
-            css=".card { font-family: arial; font-size: 20px; text-align: center; color: black; background-color: white; }",
+            TUTORIA_MODEL_ID,
+            TUTORIA_MODEL_NAME,
+            fields=[{"name": f} for f in TUTORIA_MODEL_FIELDS],
+            templates=TUTORIA_CARD_TEMPLATES_GENANKI,
+            css=TUTORIA_MODEL_CSS,
         )
 
         categoria_elegida = str(req.cartas[0].get("categoria", "Vocabulario")).strip()
@@ -1060,25 +1287,34 @@ async def exportar_apkg(
                 c if c.isalnum() else "_" for c in texto_frente[:15]
             )
 
-            texto_frente_html = md_a_html(texto_frente)
+            palabra_visible, ipa_frente, palabra_escritura_default = separar_palabra_e_ipa(
+                texto_frente
+            )
+            palabra_escritura_final = (
+                str(carta.get("palabra_escritura", "")).strip()
+                or palabra_escritura_default
+            )
+            incluir_escritura = bool(carta.get("incluir_escritura", False)) and bool(
+                palabra_escritura_final
+            )
+
+            palabra_html = md_a_html(palabra_visible)
+            ipa_html = md_a_html(ipa_frente) if ipa_frente else ""
             texto_reverso_base_html = md_a_html(texto_reverso_base)
-            texto_ejemplo_html = md_a_html(texto_ejemplo)
-            traduccion_ejemplo = str(carta.get("ejemplo_espanol", "")).strip()
 
             nivel_cefr = str(carta.get("nivel_cefr", "B1")).strip().upper()
             if nivel_cefr not in ["A1", "A2", "B1", "B2", "C1", "C2"]:
                 nivel_cefr = "B1"
 
             badge_cefr_html = generar_badge_cefr(nivel_cefr)
-
-            if "<br>" in texto_reverso_base_html:
-                texto_reverso_final = f"{badge_cefr_html}{texto_reverso_base_html}"
-            else:
-                texto_reverso_final = (
-                    f"{badge_cefr_html}<b>{texto_reverso_base_html}</b>"
-                )
+            significado_html = (
+                texto_reverso_base_html
+                if "<br>" in texto_reverso_base_html
+                else f"<b>{texto_reverso_base_html}</b>"
+            )
 
             # 1. IMAGEN DE PEXELS (Modificada para guardar en lugar de AnkiConnect)
+            imagen_html = ""
             sin_imagen = bool(carta.get("sin_imagen", False))
             url_imagen = str(carta.get("url_imagen", "")).strip()
             if not sin_imagen and (url_imagen or termino_imagen):
@@ -1108,17 +1344,16 @@ async def exportar_apkg(
                         with open(nombre_archivo_img, "wb") as img_file:
                             img_file.write(img_data)
                         archivos_generados.append(nombre_archivo_img)
-                        texto_reverso_final = (
-                            f"<img src='{nombre_archivo_img}'><br><br>"
-                            + texto_reverso_final
-                        )
+                        imagen_html = f"<img src='{nombre_archivo_img}'>"
                 except Exception as e:
                     pass
 
+            audio_palabra_html = ""
             nombre_archivo_frente = f"ia_audio_frente_{nombre_limpio}_{i}.mp3"
             if os.path.exists(nombre_archivo_frente):
-                texto_frente_html += f"<br><br>[sound:{nombre_archivo_frente}]"
+                audio_palabra_html = f"[sound:{nombre_archivo_frente}]"
 
+            ejemplos_html = ""
             ejemplos_raw = carta.get("ejemplos")
             ejemplos_procesar = []
             if isinstance(ejemplos_raw, list) and len(ejemplos_raw) > 0:
@@ -1154,7 +1389,6 @@ async def exportar_apkg(
                         )
 
             if ejemplos_procesar:
-                texto_reverso_final += "<br><br><hr>"
                 for j, ej in enumerate(ejemplos_procesar):
                     oracion_en = ej["en"]
                     oracion_es = ej["es"]
@@ -1193,7 +1427,7 @@ async def exportar_apkg(
                     ocultar_este_ejemplo = bool(
                         carta.get("ocultar_ejemplos", req.ocultar_ejemplos)
                     )
-                    texto_reverso_final += renderizar_ejemplo_html(
+                    ejemplos_html += renderizar_ejemplo_html(
                         oracion_en_html,
                         oracion_es_html,
                         audio_tag,
@@ -1226,11 +1460,12 @@ async def exportar_apkg(
                         except Exception as e:
                             print(f"Error insertando cloze: {e}")
 
+            nota_uso_html = ""
             texto_observacion = str(carta.get("observacion", "")).strip()
             if texto_observacion:
                 texto_obs_html = md_a_html(texto_observacion)
-                texto_reverso_final += (
-                    f"<br><br><div style='text-align: left; font-size: 0.88em; border-left: 3px solid #3b82f6; "
+                nota_uso_html = (
+                    f"<div style='text-align: left; font-size: 0.88em; border-left: 3px solid #3b82f6; "
                     f"padding: 8px 12px; margin-top: 14px; background: rgba(125, 125, 125, 0.1); border-radius: 4px;'>"
                     f"💡 <b>Nota de uso / Matices:</b><br>{texto_obs_html}"
                     f"</div>"
@@ -1239,10 +1474,23 @@ async def exportar_apkg(
             tags_carta = ["generado_por_ia_python"]
             if nivel_cefr:
                 tags_carta.append(f"cefr_{nivel_cefr.lower()}")
+            if incluir_escritura:
+                tags_carta.append("modo_escritura")
 
             my_note = genanki.Note(
                 model=my_model,
-                fields=[texto_frente_html, texto_reverso_final],
+                fields=[
+                    palabra_html,
+                    ipa_html,
+                    audio_palabra_html,
+                    palabra_escritura_final,
+                    significado_html,
+                    imagen_html,
+                    ejemplos_html,
+                    nota_uso_html,
+                    badge_cefr_html,
+                    "1" if incluir_escritura else "",
+                ],
                 tags=tags_carta,
             )
             my_deck.add_note(my_note)

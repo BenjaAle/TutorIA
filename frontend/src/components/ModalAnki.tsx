@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   EyeOff,
+  Keyboard,
   Puzzle,
   Trash2,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   type PexelsFoto,
   CATEGORIAS_VALIDAS,
   NIVELES_CEFR,
+  extraerPalabraEscritura,
   normalizarEjemplos,
 } from "./anki/types";
 import ClozeWordSelector from "./anki/ClozeWordSelector";
@@ -90,6 +92,9 @@ export default function ModalAnki({
           observacion: (c.observacion || "").replace(/<br\s*\/?>/gi, "\n"),
           incluir_cloze: false,
           ejemplos_cloze: ejemplosNorm.map(() => false),
+          incluir_escritura: Boolean(c.incluir_escritura),
+          palabra_escritura:
+            c.palabra_escritura || extraerPalabraEscritura(c.frente),
           nivel_cefr: c.nivel_cefr || "B1",
           sin_imagen: c.sin_imagen ?? false,
           url_imagen: c.url_imagen || "",
@@ -104,9 +109,34 @@ export default function ModalAnki({
 
   const handleFieldChange = (campo: keyof CartaAnki, valor: any) => {
     setCartas((prev) =>
-      prev.map((carta, i) =>
-        i === currentIndex ? { ...carta, [campo]: valor } : carta,
-      ),
+      prev.map((carta, i) => {
+        if (i !== currentIndex) return carta;
+        if (campo === "frente") {
+          const prevAuto = extraerPalabraEscritura(carta.frente);
+          const actualEscritura = (carta.palabra_escritura || "").trim();
+          const debeSincronizar =
+            !actualEscritura || actualEscritura === prevAuto;
+          return {
+            ...carta,
+            frente: valor,
+            ...(debeSincronizar
+              ? { palabra_escritura: extraerPalabraEscritura(valor) }
+              : {}),
+          };
+        }
+        return { ...carta, [campo]: valor };
+      }),
+    );
+  };
+
+  const handleToggleEscrituraTodas = (activar: boolean) => {
+    setCartas((prev) =>
+      prev.map((c) => ({
+        ...c,
+        incluir_escritura: activar,
+        palabra_escritura:
+          c.palabra_escritura || extraerPalabraEscritura(c.frente),
+      })),
     );
   };
 
@@ -514,6 +544,88 @@ export default function ModalAnki({
                 value={card?.frente || ""}
                 onChange={(e) => handleFieldChange("frente", e.target.value)}
               />
+
+              {/* Switch opcional para generar Tarjeta 2 de escritura ({{type:PalabraEscritura}}) */}
+              <div className="mt-2.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Keyboard
+                      className="size-3.5 text-primary shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground leading-tight">
+                        Incluir tarjeta de escritura (letra por letra)
+                      </p>
+                      <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                        Genera una 2.ª tarjeta con significado + imagen + audio para escribir la palabra.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(card?.incluir_escritura)}
+                    aria-label="Incluir tarjeta de escritura"
+                    onClick={() =>
+                      handleFieldChange(
+                        "incluir_escritura",
+                        !card?.incluir_escritura,
+                      )
+                    }
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      card?.incluir_escritura
+                        ? "bg-primary"
+                        : "bg-muted-foreground/30"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform ${
+                        card?.incluir_escritura
+                          ? "translate-x-4"
+                          : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {Boolean(card?.incluir_escritura) && (
+                  <div className="pt-1.5 border-t border-border/50 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="anki-write-target"
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Texto exacto que pedirá Anki ({"{{type}}"}):
+                      </label>
+                      {cartas.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleEscrituraTodas(
+                              !cartas.every((c) => c.incluir_escritura),
+                            )
+                          }
+                          className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                        >
+                          {cartas.every((c) => c.incluir_escritura)
+                            ? "Desactivar en todas"
+                            : "Activar en todas"}
+                        </button>
+                      )}
+                    </div>
+                    <Input
+                      id="anki-write-target"
+                      value={card?.palabra_escritura || ""}
+                      placeholder={extraerPalabraEscritura(card?.frente) || "Palabra a escribir..."}
+                      onChange={(e) =>
+                        handleFieldChange("palabra_escritura", e.target.value)
+                      }
+                      className="h-8 text-xs bg-background"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             <div>

@@ -70,6 +70,8 @@ class CartaPropuesta(BaseModel):
     sin_imagen: bool = False
     incluir_cloze: bool = False
     ejemplos_cloze: List[bool] = []
+    incluir_escritura: bool = False
+    palabra_escritura: Optional[str] = ""
 
 
 class Mensaje(BaseModel):

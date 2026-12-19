@@ -19,8 +19,20 @@ export interface CartaAnki {
   observacion?: string;
   incluir_cloze?: boolean;
   ejemplos_cloze?: boolean[];
+  incluir_escritura?: boolean;
+  palabra_escritura?: string;
   nivel_cefr?: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | string;
   idioma?: string;
+}
+
+export function extraerPalabraEscritura(frente?: string): string {
+  if (!frente) return "";
+  return frente
+    .replace(/\(\s*\/[^)]+\/\s*\)/g, "")
+    .replace(/\(.*?\)/g, "")
+    .replace(/\*+/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export interface PexelsFoto {
