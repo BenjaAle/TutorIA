@@ -55,8 +55,23 @@ def renderizar_ejemplo_html(
     oracion_es_html: str,
     audio_tag: str,
     ocultar_ejemplo: bool = True,
+    oracion_ipa_html: str = "",
 ) -> str:
-    """Renderiza una oración de ejemplo para el reverso de Anki, con opción de spoiler estilo Telegram."""
+    """Renderiza una oración de ejemplo para el reverso de Anki, con opción de spoiler estilo Telegram y botón colapsable de IPA."""
+    ipa_bloque = ""
+    if oracion_ipa_html:
+        ipa_bloque = (
+            f"<details style='margin-top: 6px; text-align: left;'>"
+            f"<summary style='cursor: pointer; display: inline-block; font-size: 0.78em; "
+            f"padding: 2px 9px; border-radius: 999px; background: rgba(125, 125, 125, 0.14); "
+            f"user-select: none; -webkit-tap-highlight-color: transparent;'>🗣️ IPA</summary>"
+            f"<div style='margin-top: 5px; font-family: monospace; font-size: 0.85em; "
+            f"opacity: 0.88; padding: 5px 9px; border-radius: 6px; "
+            f"background: rgba(125, 125, 125, 0.08); line-height: 1.45;'>"
+            f"{oracion_ipa_html}</div>"
+            f"</details>"
+        )
+
     if ocultar_ejemplo and oracion_es_html:
         onclick_js = (
             "var r=this.getAttribute('data-r')==='1';"
@@ -79,12 +94,13 @@ def renderizar_ejemplo_html(
             f"<span class='ia-sp-hint' style='font-size: 0.78em; opacity: 0.75; margin-left: 8px; "
             f"font-style: italic; display: inline-block;'>👁️ tocar para revelar</span>"
             f"</div>"
+            f"{ipa_bloque}"
             f"{audio_tag}"
             f"</div>"
         )
     if oracion_es_html:
-        return f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{audio_tag}"
-    return f"<br><br>{oracion_en_html}{audio_tag}"
+        return f"<br><br>{oracion_en_html}<br><i>{oracion_es_html}</i>{ipa_bloque}{audio_tag}"
+    return f"<br><br>{oracion_en_html}{ipa_bloque}{audio_tag}"
 
 
 def generar_badge_cefr(nivel: str) -> str:
@@ -176,13 +192,16 @@ def normalizar_carta_propuesta(
                     .replace("]", "")
                     .strip()
                 )
+                ipa = str(ex.get("ipa", "")).strip()
                 p_oculta = (
                     str(ex.get("palabra_oculta", ""))
                     .replace("[", "")
                     .replace("]", "")
                     .strip()
                 )
-                ejemplos.append({"en": en, "es": es, "palabra_oculta": p_oculta})
+                ejemplos.append(
+                    {"en": en, "es": es, "ipa": ipa, "palabra_oculta": p_oculta}
+                )
     else:
         # Fallback para respuestas antiguas con pipes
         en_str = str(carta_dict.get("ejemplo_ingles", "")).strip()
@@ -201,7 +220,7 @@ def normalizar_carta_propuesta(
         for idx in range(count):
             en = oraciones_en[idx] if idx < len(oraciones_en) else ""
             es = oraciones_es[idx] if idx < len(oraciones_es) else ""
-            ejemplos.append({"en": en, "es": es, "palabra_oculta": ""})
+            ejemplos.append({"en": en, "es": es, "ipa": "", "palabra_oculta": ""})
 
     # 2. Identificar palabra_oculta explícita para cada ejemplo
     posibles_terminos = []
@@ -323,13 +342,14 @@ def proponer_cartas(
         REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos'):
         - Crea al menos 2 ejemplos naturales y cotidianos en portugués de Brasil para cada carta (puedes reutilizar el ejemplo que dio el tutor como primer ejemplo y crear un segundo ejemplo nuevo).
         - En CADA objeto de la lista "ejemplos":
-          * "en": Oración de ejemplo completa y natural en portugués de Brasil (la clave JSON se llama 'en' por compatibilidad estructural). ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____).
+          * "en": Oración de ejemplo completa y natural en portugués de Brasil (la clave JSON se llama 'en' por compatibilidad estructural). ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
           * "es": Traducción natural al español (texto plano).
+          * "ipa": Transcripción fonética IPA precisa de toda esa oración en portugués de Brasil (ej: "/ˈmũj̃tu obɾiˈɡadu ˈpelɐ aˈʒudɐ/").
           * "palabra_oculta": La palabra, raíz o expresión exacta en portugués presente en la oración para evaluación Cloze. Nunca uses corchetes aquí.
 
         REGLA 4 (IMÁGENES): El campo "termino_imagen" NUNCA debe estar vacío. Usa palabras visuales simples en inglés para buscar buenas fotos en Pexels (ej: "coffee cup", "greeting handshake").
 
-        REGLA 5 (PRONUNCIACIÓN IPA): En el campo "frente", coloca el término en portugués de Brasil y añade SIEMPRE su transcripción fonética IPA brasileña entre paréntesis al lado. Ejemplo: "Obrigado (/obɾiˈɡadu/)". NO añadas IPA en los ejemplos.
+        REGLA 5 (PRONUNCIACIÓN IPA): En el campo "frente", coloca el término en portugués de Brasil y añade SIEMPRE su transcripción fonética IPA brasileña entre paréntesis al lado. Ejemplo: "Obrigado (/obɾiˈɡadu/)". Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
 
         REGLA 6 (NOTAS DE USO): En el campo "observacion", incluye SIEMPRE una nota concisa y de alto valor en español que aclare uso real en Brasil, pronunciación clave (ej. vocales nasales, reducción de 'o' final a /u/, palatalización de 't'/'d'), género o contrastes con el español. NUNCA lo dejes vacío.
 
@@ -358,8 +378,9 @@ def proponer_cartas(
         - Si el término pertenece a "Phrasal Verbs": Crea un ejemplo por CADA UNO de sus significados comunes.
         - Para cualquier otro término: Crea al menos 2 ejemplos representativos.
         - En CADA objeto de la lista "ejemplos":
-          * "en": Oración de ejemplo en inglés completa y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____).
+          * "en": Oración de ejemplo en inglés completa y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
           * "es": Traducción natural al español (texto plano natural).
+          * "ipa": Transcripción fonética IPA precisa de toda esa oración en inglés americano (ej: "/aɪ θɔːt əˈbaʊt ɪt/").
           * "palabra_oculta": La palabra, raíz, forma flexionada o colocación exacta presente en la oración que se evaluará en Cloze. NUNCA uses corchetes aquí tampoco.
 
         REGLA 4: Si pertenece a "Phrasal Verbs":
@@ -368,7 +389,7 @@ def proponer_cartas(
 
         REGLA 5 (IMÁGENES): El campo "termino_imagen" NUNCA debe estar vacío. Usa palabras visuales simples en inglés.
 
-        REGLA 6 (PRONUNCIACIÓN IPA): En el campo "frente", añade SIEMPRE la transcripción fonética IPA entre paréntesis al lado del término. Ejemplo: "Thought (/θɔːt/)". NO añadas IPA en los ejemplos.
+        REGLA 6 (PRONUNCIACIÓN IPA): En el campo "frente", añade SIEMPRE la transcripción fonética IPA entre paréntesis al lado del término. Ejemplo: "Thought (/θɔːt/)". Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
 
         REGLA 7 (NOTAS DE USO): En el campo "observacion", incluye SIEMPRE una nota concisa y de alto valor en español que aclare diferencias de uso, matices o formalidad. NUNCA lo dejes vacío.
 
@@ -719,10 +740,16 @@ async def inyectar_cartas(
                     if isinstance(ex, dict):
                         en_val = str(ex.get("en", "")).strip()
                         es_val = str(ex.get("es", "")).strip()
+                        ipa_val = str(ex.get("ipa", "")).strip()
                         p_oculta = str(ex.get("palabra_oculta", "")).strip()
                         if en_val:
                             ejemplos_procesar.append(
-                                {"en": en_val, "es": es_val, "palabra_oculta": p_oculta}
+                                {
+                                    "en": en_val,
+                                    "es": es_val,
+                                    "ipa": ipa_val,
+                                    "palabra_oculta": p_oculta,
+                                }
                             )
             else:
                 # Fallback retrocompatible con strings separados por '|'
@@ -744,12 +771,13 @@ async def inyectar_cartas(
                     for j, o_en in enumerate(oraciones_en):
                         o_es = oraciones_es[j] if j < len(oraciones_es) else ""
                         ejemplos_procesar.append(
-                            {"en": o_en, "es": o_es, "palabra_oculta": ""}
+                            {"en": o_en, "es": o_es, "ipa": "", "palabra_oculta": ""}
                         )
 
             for j, ej in enumerate(ejemplos_procesar):
                 oracion_en = ej["en"]
                 oracion_es = ej["es"]
+                oracion_ipa = str(ej.get("ipa", "")).strip()
                 palabra_oculta = ej.get("palabra_oculta", "")
                 if not palabra_oculta:
                     palabra_oculta_match = re.search(r"\[(.*?)\]", oracion_en)
@@ -770,6 +798,7 @@ async def inyectar_cartas(
                 oracion_es_html = (
                     md_a_html(oracion_es_limpia) if oracion_es_limpia else ""
                 )
+                oracion_ipa_html = md_a_html(oracion_ipa) if oracion_ipa else ""
                 nombre_archivo_ejemplo = (
                     f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
                 )
@@ -801,6 +830,7 @@ async def inyectar_cartas(
                     oracion_es_html,
                     audio_tag,
                     ocultar_ejemplo=ocultar_este_ejemplo,
+                    oracion_ipa_html=oracion_ipa_html,
                 )
 
                 # Guardar la oración base en memoria para ejercicios cloze (evaluación por ejemplo)
@@ -1096,10 +1126,16 @@ async def exportar_apkg(
                     if isinstance(ex, dict):
                         en_val = str(ex.get("en", "")).strip()
                         es_val = str(ex.get("es", "")).strip()
+                        ipa_val = str(ex.get("ipa", "")).strip()
                         p_oculta = str(ex.get("palabra_oculta", "")).strip()
                         if en_val:
                             ejemplos_procesar.append(
-                                {"en": en_val, "es": es_val, "palabra_oculta": p_oculta}
+                                {
+                                    "en": en_val,
+                                    "es": es_val,
+                                    "ipa": ipa_val,
+                                    "palabra_oculta": p_oculta,
+                                }
                             )
             else:
                 texto_ejemplo = str(carta.get("ejemplo_ingles", "")).strip()
@@ -1114,7 +1150,7 @@ async def exportar_apkg(
                     for j, o_en in enumerate(oraciones_en):
                         o_es = oraciones_es[j] if j < len(oraciones_es) else ""
                         ejemplos_procesar.append(
-                            {"en": o_en, "es": o_es, "palabra_oculta": ""}
+                            {"en": o_en, "es": o_es, "ipa": "", "palabra_oculta": ""}
                         )
 
             if ejemplos_procesar:
@@ -1122,6 +1158,7 @@ async def exportar_apkg(
                 for j, ej in enumerate(ejemplos_procesar):
                     oracion_en = ej["en"]
                     oracion_es = ej["es"]
+                    oracion_ipa = str(ej.get("ipa", "")).strip()
                     palabra_oculta = ej.get("palabra_oculta", "")
                     if not palabra_oculta:
                         palabra_oculta_match = re.search(r"\[(.*?)\]", oracion_en)
@@ -1142,6 +1179,7 @@ async def exportar_apkg(
                     oracion_es_html = (
                         md_a_html(oracion_es_limpia) if oracion_es_limpia else ""
                     )
+                    oracion_ipa_html = md_a_html(oracion_ipa) if oracion_ipa else ""
 
                     nombre_archivo_ejemplo = (
                         f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
@@ -1160,6 +1198,7 @@ async def exportar_apkg(
                         oracion_es_html,
                         audio_tag,
                         ocultar_ejemplo=ocultar_este_ejemplo,
+                        oracion_ipa_html=oracion_ipa_html,
                     )
 
                     # Guardar la oración en la DB para ejercicios cloze (evaluación por ejemplo)
@@ -1291,8 +1330,8 @@ def proponer_carta_unica(
         2. CATEGORIAS VÁLIDAS:
            Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Speaking, Otros.
         3. LISTA DE EXEMPLOS ("ejemplos"):
-           - PRIMEIRO EXEMPLO: A frase exata do <contexto> em português limpo (sem colchetes) e sua tradução ao espanhol.
-           - SEGUNDO EXEMPLO: Uma frase nova e natural aplicando o termo no mesmo sentido contextual.
+           - PRIMEIRO EXEMPLO: A frase exata do <contexto> em português limpo (sem colchetes), sua tradução ao espanhol ("es") e a transcrição fonética IPA completa da frase em português brasileiro no campo "ipa".
+           - SEGUNDO EXEMPLO: Uma frase nova e natural aplicando o termo no mesmo sentido contextual, com sua tradução ("es") e transcrição fonética IPA completa em português brasileiro no campo "ipa".
         4. IMAGENS: "termino_imagen" com termo visual simples para Pexels.
         5. NÍVEL CEFR: "A1", "A2", "B1", "B2", "C1", "C2".
 
@@ -1323,19 +1362,21 @@ def proponer_carta_unica(
         3. LISTA DE EJEMPLOS ("ejemplos"):
            - Debes incluir exactamente 2 objetos en el arreglo "ejemplos":
              * PRIMER EJEMPLO:
-               - "en": Debe ser EXACTAMENTE la oración del contexto (<contexto>) en inglés limpio y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____).
+               - "en": Debe ser EXACTAMENTE la oración del contexto (<contexto>) en inglés limpio y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
                - "es": Debe ser EXACTAMENTE la traducción de la historia (<traduccion_contexto>) si está disponible, o su traducción natural.
+               - "ipa": Transcripción fonética IPA precisa de toda esa oración en inglés americano.
                - "palabra_oculta": La palabra o colocación exacta presente en la oración que el estudiante está aprendiendo. Sin corchetes.
              * SEGUNDO EJEMPLO:
-               - "en": Una oración nueva y natural que use el término en este MISMO sentido contextual. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____).
+               - "en": Una oración nueva y natural que use el término en este MISMO sentido contextual. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
                - "es": Su traducción natural al español.
+               - "ipa": Transcripción fonética IPA precisa de toda esa oración en inglés americano.
                - "palabra_oculta": La palabra o colocación exacta presente en la oración. Sin corchetes.
 
         4. IMÁGENES:
            "termino_imagen" NUNCA debe estar vacío. Debe ser una palabra visual en inglés que represente el concepto según su significado contextual.
 
         5. PRONUNCIACIÓN IPA:
-           En el campo "frente", añade SIEMPRE la transcripción fonética IPA entre paréntesis al lado del término o expresión principal. Ejemplo: "Thought (/θɔːt/)" o "Pull a crowd (/pʊl ə kraʊd/)". NUNCA añadas IPA en los ejemplos.
+           En el campo "frente", añade SIEMPRE la transcripción fonética IPA entre paréntesis al lado del término o expresión principal. Ejemplo: "Thought (/θɔːt/)" o "Pull a crowd (/pʊl ə kraʊd/)". Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada ejemplo.
 
         6. NIVEL CEFR:
            Asigna en "nivel_cefr" uno de: "A1", "A2", "B1", "B2", "C1", "C2".

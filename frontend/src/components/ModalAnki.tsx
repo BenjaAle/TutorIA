@@ -181,7 +181,7 @@ export default function ModalAnki({
 
   const handleExampleFieldChange = (
     exampleIndex: number,
-    field: "en" | "es" | "palabra_oculta",
+    field: "en" | "es" | "ipa" | "palabra_oculta",
     value: string,
   ) => {
     setCartas((prev) =>
@@ -189,11 +189,12 @@ export default function ModalAnki({
         if (i !== currentIndex) return carta;
         const ejemplos = [...(carta.ejemplos || [])];
         while (ejemplos.length <= exampleIndex) {
-          ejemplos.push({ en: "", es: "", palabra_oculta: "" });
+          ejemplos.push({ en: "", es: "", ipa: "", palabra_oculta: "" });
         }
 
-        // Estándar estricto sin corchetes
-        let valLimpia = value.replace(/\[|\]/g, "");
+        // Estándar estricto sin corchetes (salvo IPA fonético)
+        const valLimpia =
+          field === "ipa" ? value : value.replace(/\[|\]/g, "");
         if (field === "en" && (value.includes("[") || value.includes("]"))) {
           const match = value.match(/\[(.*?)\]/);
           if (match && match[1]) {
@@ -227,7 +228,7 @@ export default function ModalAnki({
 
     const ejemplos = [...(card.ejemplos || [])];
     while (ejemplos.length <= exampleIndex) {
-      ejemplos.push({ en: "", es: "", palabra_oculta: "" });
+      ejemplos.push({ en: "", es: "", ipa: "", palabra_oculta: "" });
     }
 
     // Si se activa Cloze y no hay palabra_oculta, intentar deducir cuál palabra de la oración coincide con el frente
@@ -271,7 +272,7 @@ export default function ModalAnki({
         if (i !== currentIndex) return carta;
         const ejemplos = [
           ...(carta.ejemplos || []),
-          { en: "", es: "", palabra_oculta: "" },
+          { en: "", es: "", ipa: "", palabra_oculta: "" },
         ];
         return {
           ...carta,
@@ -298,7 +299,7 @@ export default function ModalAnki({
           ejemplos:
             ejemplos.length > 0
               ? ejemplos
-              : [{ en: "", es: "", palabra_oculta: "" }],
+              : [{ en: "", es: "", ipa: "", palabra_oculta: "" }],
           ejemplos_cloze: cloze,
           ejemplo_ingles: ejemplos.map((e) => e.en).join(" | "),
           ejemplo_espanol: ejemplos.map((e) => e.es).join(" | "),
@@ -611,6 +612,18 @@ export default function ModalAnki({
                         handleExampleFieldChange(i, "es", e.target.value)
                       }
                       className="bg-muted/30 text-muted-foreground h-8 shadow-none border-dashed border-t-0 focus-visible:border-solid focus-visible:border-t"
+                    />
+                    <span className="pt-2 flex justify-center font-mono text-[10px] font-bold text-muted-foreground/50 border-r border-muted pr-1">
+                      IPA
+                    </span>
+                    <Input
+                      aria-label={`Pronunciación IPA del ejemplo ${i + 1}`}
+                      value={ex.ipa || ""}
+                      placeholder="Transcripción IPA (opcional, se muestra al pulsar botón)..."
+                      onChange={(e) =>
+                        handleExampleFieldChange(i, "ipa", e.target.value)
+                      }
+                      className="bg-muted/20 text-muted-foreground font-mono text-xs h-7 shadow-none border-dashed border-t-0 focus-visible:border-solid focus-visible:border-t"
                     />
 
                     {/* Fila de controles Cloze y eliminación */}

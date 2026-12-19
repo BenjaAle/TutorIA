@@ -8,6 +8,10 @@ class EjemploCarta(BaseModel):
         description="Oración de ejemplo en el idioma objetivo (inglés o portugués de Brasil), limpia y natural. PROHIBIDO usar corchetes [ ] o guiones bajos"
     )
     es: str = Field(description="Traducción natural al español de la oración")
+    ipa: str = Field(
+        default="",
+        description="Transcripción fonética IPA precisa de toda la oración de ejemplo en el idioma objetivo (ej: /.../ )",
+    )
     palabra_oculta: str = Field(
         default="",
         description="Palabra, raíz o colocación exacta a ocultar en ejercicios Cloze",

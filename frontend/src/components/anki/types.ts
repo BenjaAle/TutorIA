@@ -1,6 +1,7 @@
 export interface EjemploCarta {
   en: string;
   es: string;
+  ipa?: string;
   palabra_oculta?: string;
 }
 
@@ -36,6 +37,7 @@ export function normalizarEjemplos(c: Partial<CartaAnki>): EjemploCarta[] {
     return c.ejemplos.map((ex) => ({
       en: ex.en || "",
       es: (ex.es || "").replace(/\[|\]/g, ""),
+      ipa: ex.ipa || "",
       palabra_oculta: ex.palabra_oculta || "",
     }));
   }
@@ -47,10 +49,11 @@ export function normalizarEjemplos(c: Partial<CartaAnki>): EjemploCarta[] {
     .split("|")
     .map((s) => s.trim().replace(/\[|\]/g, ""));
   const count = Math.max(enList.length, esList.length);
-  if (count === 0) return [{ en: "", es: "", palabra_oculta: "" }];
+  if (count === 0) return [{ en: "", es: "", ipa: "", palabra_oculta: "" }];
   return Array.from({ length: count }).map((_, idx) => ({
     en: enList[idx] || "",
     es: esList[idx] || "",
+    ipa: "",
     palabra_oculta: "",
   }));
 }

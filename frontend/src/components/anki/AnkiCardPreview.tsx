@@ -30,13 +30,19 @@ export default function AnkiCardPreview({
   const [revealedExamples, setRevealedExamples] = useState<
     Record<number, boolean>
   >({});
+  const [revealedIpas, setRevealedIpas] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     setRevealedExamples({});
+    setRevealedIpas({});
   }, [currentIndex, ocultarEjemplos]);
 
   const toggleRevealExample = (idx: number) => {
     setRevealedExamples((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const toggleRevealIpa = (idx: number) => {
+    setRevealedIpas((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
   const cefr =
     NIVELES_CEFR.find((n) => n.id === (card?.nivel_cefr || "B1")) ||
@@ -50,6 +56,7 @@ export default function AnkiCardPreview({
           .map((s, idx) => ({
             en: s.trim(),
             es: (card?.ejemplo_espanol || "").split("|")[idx]?.trim() || "",
+            ipa: "",
           }))
           .filter((e) => e.en);
 
@@ -114,12 +121,32 @@ export default function AnkiCardPreview({
 
           {/* Ejemplos si existen */}
           {ejemplos && ejemplos.length > 0 && (
-            <div className="space-y-1.5 text-left max-h-40 overflow-y-auto pr-1">
+            <div className="space-y-1.5 text-left max-h-48 overflow-y-auto pr-1">
               {ejemplos.map((ex, idx) => {
                 const textoTarget = ex.en.replace(/\[|\]/g, "").trim();
                 const textoEs = (ex.es || "").replace(/\[|\]/g, "").trim();
+                const textoIpa = (ex.ipa || "").trim();
                 const usarSpoiler = ocultarEjemplos && Boolean(textoEs);
                 const revelado = Boolean(revealedExamples[idx]);
+                const ipaAbierto = Boolean(revealedIpas[idx]);
+
+                const ipaSection = textoIpa ? (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleRevealIpa(idx)}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      aria-expanded={ipaAbierto}
+                    >
+                      <span>🗣️ IPA</span>
+                    </button>
+                    {ipaAbierto && (
+                      <p className="mt-1 font-mono text-[11px] text-muted-foreground bg-muted/50 px-2 py-1 rounded border border-border/40 break-words">
+                        {textoIpa}
+                      </p>
+                    )}
+                  </div>
+                ) : null;
 
                 if (usarSpoiler) {
                   return (
@@ -159,6 +186,7 @@ export default function AnkiCardPreview({
                           )}
                         </span>
                       </button>
+                      {ipaSection}
                     </div>
                   );
                 }
@@ -176,6 +204,7 @@ export default function AnkiCardPreview({
                         {textoEs}
                       </p>
                     )}
+                    {ipaSection}
                   </div>
                 );
               })}
