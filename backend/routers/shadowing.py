@@ -8,10 +8,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from google.genai import types
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, or_
 from sqlalchemy.orm import Session
 
 from config import GEMINI_MODEL, client, generar_audio, get_current_user
+from languages import get_current_language
 from database import get_db
 from db_models import (
     OracionCloze,
@@ -38,6 +39,7 @@ async def evaluar_shadowing(
     ipa_objetivo: str = Form(""),
     item_id: str = Form(""),
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
     db: Session = Depends(get_db),
 ):
     """
@@ -81,43 +83,82 @@ async def evaluar_shadowing(
         # Preparar multimodal part
         part_audio = types.Part.from_bytes(data=audio_bytes, mime_type=content_type)
 
-        prompt_shadowing = f"""
-        You are an expert English pronunciation coach and phonetician evaluating a Shadowing / Speech Imitation exercise.
-        The student listened to a native reference audio and attempted to shadow (repeat aloud) the following sentence:
+        if idioma == "pt":
+            prompt_shadowing = f"""
+            Você é um treinador especialista em pronúncia e fonética de Português do Brasil avaliando um exercício de Shadowing / Imitação de fala.
+            O estudante ouviu um áudio de referência nativo brasileiro e tentou repetir (fazer shadowing) da seguinte frase:
 
-        TARGET SENTENCE: "{frase_limpia}"
-        {f'TARGET PHONETIC IPA: "{ipa_objetivo.strip()}"' if ipa_objetivo and ipa_objetivo.strip() else ''}
+            TARGET SENTENCE: "{frase_limpia}"
+            {f'TARGET PHONETIC IPA: "{ipa_objetivo.strip()}"' if ipa_objetivo and ipa_objetivo.strip() else ''}
 
-        Listen carefully to the student's audio recording.
-        Compare what the student actually uttered against the TARGET SENTENCE.
+            Ouça com atenção o áudio gravado pelo estudante.
+            Compare o que o estudante falou contra a TARGET SENTENCE em português do Brasil.
 
-        EVALUATION CRITERIA:
-        1. Word-by-word fidelity:
-           Analyze EVERY SINGLE word of the TARGET SENTENCE in exact sequence.
-           For each word, determine its status:
-           - "correct": Accurately pronounced with good vowel/consonant quality and correct lexical stress.
-           - "needs_work": Recognizable, but with noticeably inaccurate vowel/consonant sounds, wrong syllable stress, or awkward hesitation.
-           - "missed": Omitted, replaced with a different word, or unintelligible.
-           For words marked "needs_work" or "missed", provide a brief, actionable phonetic tip in Spanish (e.g. "Alarga el sonido /iː/", "Pronuncia la 'th' con la lengua entre los dientes"). If "correct", tip must be null.
+            CRITÉRIOS DE AVALIAÇÃO:
+            1. Fidelidade palavra por palavra:
+               Analise CADA palavra da TARGET SENTENCE na ordem exata.
+               Para cada palavra, defina seu status:
+               - "correct": Pronunciada corretamente com boa qualidade de vogal/consoante e tonicidade correta.
+               - "needs_work": Reconhecível, mas com pronúncia imprecisa (ex: som de vogal aberta/fechada, nasalidade, som de 'r' ou 'l').
+               - "missed": Omitida, substituída ou ininteligível.
+               Para palavras com "needs_work" ou "missed", forneça uma dica fonética breve e acionável em espanhol (ex: "Abre más la vocal", "Pronuncia el sonido nasal con el aire saliendo por la nariz"). Se "correct", a dica deve ser null.
 
-        2. Rhythm, Intonation & Cadence:
-           Evaluate how well the student captured the natural flow, word linking (connected speech), and sentence stress.
-           Assign a rhythm score from 0 to 100 and a 1-sentence critique in Spanish.
+            2. Ritmo, Entonação & Cadência:
+               Avalie a melodia e ritmo da fala brasileira natural.
+               Atribua uma nota de ritmo de 0 a 100 e uma avaliação de 1 frase em espanhol.
 
-        3. Overall Imitation Score (0-100):
-           - 90-100: Flawless or near-native clarity, cadence, and phonetics.
-           - 75-89: Very good, clear and intelligible with minor non-native slips.
-           - 55-74: Understandable but strained, robotic, or multiple phoneme substitutions.
-           - <55: Substantially incomplete, wrong words, or heavily distorted.
+            3. Nota Geral (0-100):
+               - 90-100: Excelente clareza, ritmo e fonética nativa.
+               - 75-89: Muito bom, claro e inteligível com pequenos deslizes.
+               - 55-74: Compreensível mas artificial ou travado.
+               - <55: Muito incompleto ou com palavras erradas.
 
-        CRITICAL CONTENT REQUIREMENTS:
-        - "transcription": Verbatim transcription in English of what the student uttered.
-        - "overall_score": Integer 0-100 reflecting overall phonetic and cadence fidelity.
-        - "status": Strictly one of 'excelente', 'bueno', 'regular', 'necesita_practica'.
-        - "rhythm": Score 0-100 and a 1-sentence assessment in Spanish of pacing and connected speech.
-        - "words_analysis": An element for EVERY single word in the TARGET SENTENCE in exact sequence. For each, indicate status ('correct', 'needs_work', 'missed') and specific tip in Spanish (or null if correct).
-        - "coach_tip": High-impact, encouraging advice in Spanish for the student to sound more natural on the next try.
-        """
+            REQUISITOS ESTRITOS:
+            - "transcription": Transcrição literal do que o estudante pronunciou em português.
+            - "overall_score": Inteiro 0-100.
+            - "status": Estritamente um de 'excelente', 'bueno', 'regular', 'necesita_practica'.
+            - "rhythm": Score 0-100 e avaliação de 1 frase em espanhol.
+            - "words_analysis": Um elemento para CADA palavra da frase na sequência exata com status e dica em espanhol (ou null).
+            - "coach_tip": Conselho motivador e prático em espanhol para soar mais natural na próxima tentativa.
+            """
+        else:
+            prompt_shadowing = f"""
+            You are an expert English pronunciation coach and phonetician evaluating a Shadowing / Speech Imitation exercise.
+            The student listened to a native reference audio and attempted to shadow (repeat aloud) the following sentence:
+
+            TARGET SENTENCE: "{frase_limpia}"
+            {f'TARGET PHONETIC IPA: "{ipa_objetivo.strip()}"' if ipa_objetivo and ipa_objetivo.strip() else ''}
+
+            Listen carefully to the student's audio recording.
+            Compare what the student actually uttered against the TARGET SENTENCE.
+
+            EVALUATION CRITERIA:
+            1. Word-by-word fidelity:
+               Analyze EVERY SINGLE word of the TARGET SENTENCE in exact sequence.
+               For each word, determine its status:
+               - "correct": Accurately pronounced with good vowel/consonant quality and correct lexical stress.
+               - "needs_work": Recognizable, but with noticeably inaccurate vowel/consonant sounds, wrong syllable stress, or awkward hesitation.
+               - "missed": Omitted, replaced with a different word, or unintelligible.
+               For words marked "needs_work" or "missed", provide a brief, actionable phonetic tip in Spanish (e.g. "Alarga el sonido /iː/", "Pronuncia la 'th' con la lengua entre los dientes"). If "correct", tip must be null.
+
+            2. Rhythm, Intonation & Cadence:
+               Evaluate how well the student captured the natural flow, word linking (connected speech), and sentence stress.
+               Assign a rhythm score from 0 to 100 and a 1-sentence critique in Spanish.
+
+            3. Overall Imitation Score (0-100):
+               - 90-100: Flawless or near-native clarity, cadence, and phonetics.
+               - 75-89: Very good, clear and intelligible with minor non-native slips.
+               - 55-74: Understandable but strained, robotic, or multiple phoneme substitutions.
+               - <55: Substantially incomplete, wrong words, or heavily distorted.
+
+            CRITICAL CONTENT REQUIREMENTS:
+            - "transcription": Verbatim transcription in English of what the student uttered.
+            - "overall_score": Integer 0-100 reflecting overall phonetic and cadence fidelity.
+            - "status": Strictly one of 'excelente', 'bueno', 'regular', 'necesita_practica'.
+            - "rhythm": Score 0-100 and a 1-sentence assessment in Spanish of pacing and connected speech.
+            - "words_analysis": An element for EVERY single word in the TARGET SENTENCE in exact sequence. For each, indicate status ('correct', 'needs_work', 'missed') and specific tip in Spanish (or null if correct).
+            - "coach_tip": High-impact, encouraging advice in Spanish for the student to sound more natural on the next try.
+            """
 
         configuracion = types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -247,12 +288,13 @@ async def evaluar_shadowing(
 @router.get("/shadowing/frases_estudiadas")
 def obtener_frases_estudiadas(
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
     db: Session = Depends(get_db),
 ):
     """
     Obtiene frases reales para hacer shadowing tomadas de las historias generadas
     por el usuario (lineas_historia) o de sus cartas de Anki / oraciones Cloze.
-    Filtra automáticamente cualquier frase que el usuario haya descartado previamente.
+    Filtra automáticamente cualquier frase que el usuario haya descartado previamente y por el idioma actual.
     """
     try:
         # Obtener IDs de frases descartadas por el usuario
@@ -263,7 +305,7 @@ def obtener_frases_estudiadas(
 
         frases = []
 
-        # 1. Frases de historias del usuario (filtrando descartadas a nivel de SQL)
+        # 1. Frases de historias del usuario filtradas por idioma
         conn = sqlite3.connect("tutor.db")
         c = conn.cursor()
         c.execute(
@@ -272,6 +314,7 @@ def obtener_frases_estudiadas(
             FROM lineas_historia lh
             JOIN historias h ON lh.historia_id = h.id
             WHERE (h.user_id = ? OR h.user_id = 'migrado')
+              AND (h.idioma = ? OR (h.idioma IS NULL AND ? = 'en'))
               AND lh.ruta_audio IS NOT NULL
               AND lh.ruta_audio != ''
               AND ('hist_' || lh.id) NOT IN (
@@ -280,7 +323,7 @@ def obtener_frases_estudiadas(
             ORDER BY RANDOM()
             LIMIT 50
             """,
-            (user_id, user_id),
+            (user_id, idioma, idioma, user_id),
         )
         filas = c.fetchall()
         conn.close()
@@ -308,11 +351,19 @@ def obtener_frases_estudiadas(
                     }
                 )
 
-        # 2. Si no hay suficientes historias, complementar con oraciones de Cloze / Anki
+        # 2. Si no hay suficientes historias, complementar con oraciones de Cloze / Anki del mismo idioma
         if len(frases) < 15:
+            cond_idioma = (
+                or_(OracionCloze.idioma == "en", OracionCloze.idioma.is_(None))
+                if idioma == "en"
+                else (OracionCloze.idioma == idioma)
+            )
             stmt = (
                 select(OracionCloze)
-                .where(OracionCloze.user_id == user_id)
+                .where(
+                    OracionCloze.user_id == user_id,
+                    cond_idioma,
+                )
                 .limit(50)
             )
             clozes = db.scalars(stmt).all()
@@ -412,6 +463,7 @@ def restablecer_frases_descartadas(
 async def generar_frases_shadowing(
     payload: GenerarFrasesShadowingRequest,
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
     db: Session = Depends(get_db),
 ):
     """
@@ -421,23 +473,42 @@ async def generar_frases_shadowing(
     nivel = payload.nivel.strip() or "B1"
     categoria = payload.categoria.strip() or "Casual & Conversación"
 
-    prompt_generacion = f"""
-    Eres un entrenador de pronunciación y speaking en inglés especializado en 'Shadowing'.
-    Genera EXACTAMENTE 5 oraciones auténticas, útiles y modernas en inglés para que un estudiante de nivel {nivel} practique entonación, ritmo y conectividad de palabras (connected speech).
-    Categoría o temática: "{categoria}".
+    if idioma == "pt":
+        prompt_generacion = f"""
+        Você é um treinador de pronúncia, ritmo e fala conectada em Português do Brasil especializado em 'Shadowing'.
+        Gere EXATAMENTE 5 frases autênticas, úteis e modernas em português brasileiro para um estudante de nível {nivel} praticar entonação, ritmo e fluência oral.
+        Categoria ou temática: "{categoria}".
 
-    DIRECTRICES PEDAGÓGICAS:
-    1. Longitud ideal para shadowing: oraciones de entre 6 y 14 palabras (ni demasiado cortas que no tengan ritmo, ni tan largas que no se puedan retener en memoria de trabajo).
-    2. Deben contener contracciones naturales (I'd, we've, don't, could've) y enlaces fonéticos comunes.
-    3. ESTÁNDAR ESTRICTO SIN CORCHETES:
-       - En "en", escribe ÚNICAMENTE la oración en inglés en texto limpio con puntuación correcta.
-       - ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____).
-    4. Para cada oración proporciona:
-       - "en": Oración en inglés limpia.
-       - "es": Traducción natural al español.
-       - "ipa": Transcripción fonética IPA precisa de toda la oración.
-       - "foco_ritmo": Breve nota en español (3-6 palabras) sobre qué entonar o enlazar (ej. "Enlaza 'pick it up' como una sola palabra").
-    """
+        DIRETRIZES PEDAGÓGICAS:
+        1. Comprimento ideal para shadowing: frases de entre 6 e 14 palavras (com ritmo marcante e natural).
+        2. Devem conter contrações e colocações naturais brasileiras (pra, pro, tá, a gente, etc.) e fala conectada real.
+        3. PADRÃO ESTRITO SEM COLCHETES:
+           - Em "en", escreva UNICAMENTE a frase em português do Brasil em texto limpo (o campo se chama 'en' por compatibilidade estrutural).
+           - ESTRITAMENTE PROHIBIDO usar colchetes [ ] ou sublinhados (____).
+        4. Para cada frase forneça:
+           - "en": Frase em português do Brasil limpa.
+           - "es": Tradução natural ao espanhol.
+           - "ipa": Transcrição fonética IPA precisa de toda a frase em português brasileiro.
+           - "foco_ritmo": Breve nota em espanhol (3-6 palavras) sobre o ritmo ou entonação (ex. "Conecta 'pra onde você vai' com ritmo natural").
+        """
+    else:
+        prompt_generacion = f"""
+        Eres un entrenador de pronunciación y speaking en inglés especializado en 'Shadowing'.
+        Genera EXACTAMENTE 5 oraciones auténticas, útiles y modernas en inglés para que un estudiante de nivel {nivel} practique entonación, ritmo y conectividad de palabras (connected speech).
+        Categoría o temática: "{categoria}".
+
+        DIRECTRICES PEDAGÓGICAS:
+        1. Longitud ideal para shadowing: oraciones de entre 6 y 14 palabras (ni demasiado cortas que no tengan ritmo, ni tan largas que no se puedan retener en memoria de trabajo).
+        2. Deben contener contracciones naturales (I'd, we've, don't, could've) y enlaces fonéticos comunes.
+        3. ESTÁNDAR ESTRICTO SIN CORCHETES:
+           - En "en", escribe ÚNICAMENTE la oración en inglés en texto limpio con puntuación correcta.
+           - ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____).
+        4. Para cada oración proporciona:
+           - "en": Oración en inglés limpia.
+           - "es": Traducción natural al español.
+           - "ipa": Transcripción fonética IPA precisa de toda la oración.
+           - "foco_ritmo": Breve nota en español (3-6 palabras) sobre qué entonar o enlazar (ej. "Enlaza 'pick it up' como una sola palabra").
+        """
 
     try:
         configuracion = types.GenerateContentConfig(
@@ -485,7 +556,7 @@ async def generar_frases_shadowing(
             ruta_fisica = os.path.join(SHADOWING_AUDIO_DIR, archivo_audio)
             ruta_rel = f"/static/audios/shadowing/{archivo_audio}"
             rutas_relativas.append(ruta_rel)
-            tareas_audio.append(generar_audio(texto_en, ruta_fisica))
+            tareas_audio.append(generar_audio(texto_en, ruta_fisica, idioma=idioma))
 
         if tareas_audio:
             await asyncio.gather(*tareas_audio, return_exceptions=True)
@@ -504,6 +575,7 @@ async def generar_frases_shadowing(
                 categoria=categoria,
                 nivel=nivel,
                 fecha=fecha_actual,
+                idioma=idioma,
             )
             db.add(nueva_db)
             frases_insertadas.append(nueva_db)
@@ -529,16 +601,25 @@ async def generar_frases_shadowing(
 @router.get("/shadowing/frases_ia")
 def obtener_frases_shadowing_ia(
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
     db: Session = Depends(get_db),
 ):
     """
     Obtiene todas las frases generadas previamente por IA para este usuario,
-    ordenadas desde la más reciente.
+    ordenadas desde la más reciente y filtradas por el idioma actual.
     """
     try:
+        cond_idioma = (
+            or_(FraseShadowingDB.idioma == "en", FraseShadowingDB.idioma.is_(None))
+            if idioma == "en"
+            else (FraseShadowingDB.idioma == idioma)
+        )
         stmt = (
             select(FraseShadowingDB)
-            .where(FraseShadowingDB.user_id == user_id)
+            .where(
+                FraseShadowingDB.user_id == user_id,
+                cond_idioma,
+            )
             .order_by(FraseShadowingDB.id.desc())
         )
         filas = db.scalars(stmt).all()
@@ -597,21 +678,23 @@ def eliminar_frase_shadowing_ia(
 async def sintetizar_frase_shadowing(
     payload: SintetizarFraseRequest,
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
 ):
     """
-    Sintetiza audio bajo demanda con Edge-TTS para cualquier frase que no tenga audio previo.
+    Sintetiza audio bajo demanda con Edge-TTS para cualquier frase que no tenga audio previo,
+    usando la voz del idioma actual.
     """
     texto = payload.texto.strip()
     if not texto:
         raise HTTPException(status_code=400, detail="Texto vacío")
 
-    h = hashlib.md5(texto.encode("utf-8")).hexdigest()[:12]
-    archivo_audio = f"tts_{h}.mp3"
+    h = hashlib.md5(f"{idioma}_{texto}".encode("utf-8")).hexdigest()[:12]
+    archivo_audio = f"tts_{idioma}_{h}.mp3"
     ruta_fisica = os.path.join(SHADOWING_AUDIO_DIR, archivo_audio)
     ruta_rel = f"/static/audios/shadowing/{archivo_audio}"
 
     if not os.path.exists(ruta_fisica):
-        await generar_audio(texto, ruta_fisica)
+        await generar_audio(texto, ruta_fisica, idioma=idioma)
 
     return {"audio": ruta_rel}
 

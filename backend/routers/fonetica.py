@@ -1,12 +1,10 @@
 # pyrefly: ignore [missing-import]
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from languages import get_current_language
 
 router = APIRouter()
 
-
-@router.get("/api/fonemas")
-def obtener_fonemas():
-    fonemas_prioritarios = [
+FONEMAS_EN = [
         # VOCALES
         {
             "id": "schwa",
@@ -455,12 +453,272 @@ def obtener_fonemas():
             ],
         },
     ]
-    return fonemas_prioritarios
 
+FONEMAS_PT = [
+    # VOCALES NASALES
+    {
+        "id": "pt_a_nasal",
+        "simbolo": "/ɐ̃/",
+        "nombre": "La 'A' Nasal",
+        "desc": "El aire sale por la nariz y por la boca al mismo tiempo. No cierres los labios al final (evita decir 'an').",
+        "ejemplos": ["maçã (/maˈsɐ̃/)", "amanhã (/amɐˈɲɐ̃/)", "canto (/ˈkɐ̃tu/)"],
+        "grupo": "Vocales Nasales",
+    },
+    {
+        "id": "pt_e_nasal",
+        "simbolo": "/ẽ/",
+        "nombre": "La 'E' Nasal",
+        "desc": "Vocal 'e' cerrada dejando que la resonancia vibre intensamente en las fosas nasales.",
+        "ejemplos": ["tempo (/ˈtẽpu/)", "vento (/ˈvẽtu/)", "sem (/sẽj̃/)"],
+        "grupo": "Vocales Nasales",
+    },
+    {
+        "id": "pt_i_nasal",
+        "simbolo": "/ĩ/",
+        "nombre": "La 'I' Nasal",
+        "desc": "Sonido 'i' cerrado y agudo con escape de aire por la nariz. No pronuncies una 'm' o 'n' consonante al final.",
+        "ejemplos": ["sim (/sĩ/)", "cinto (/ˈsĩtu/)", "limpo (/ˈlĩpu/)"],
+        "grupo": "Vocales Nasales",
+    },
+    {
+        "id": "pt_o_nasal",
+        "simbolo": "/õ/",
+        "nombre": "La 'O' Nasal",
+        "desc": "Labios redondeados. Haz que la 'o' resuene en la cavidad nasal sin cerrar la boca.",
+        "ejemplos": ["bom (/bõ/)", "onde (/ˈõdʒi/)", "conta (/ˈkõtɐ/)"],
+        "grupo": "Vocales Nasales",
+    },
+    {
+        "id": "pt_u_nasal",
+        "simbolo": "/ũ/",
+        "nombre": "La 'U' Nasal",
+        "desc": "Círculo pequeño y tenso con los labios, proyectando todo el aire hacia la nariz.",
+        "ejemplos": ["mundo (/ˈmũdu/)", "um (/ũ/)", "junto (/ˈʒũtu/)"],
+        "grupo": "Vocales Nasales",
+    },
+    # DIPTONGOS NASALES
+    {
+        "id": "pt_dip_ao",
+        "simbolo": "/ɐ̃w̃/",
+        "nombre": "Diptongo Nasal ÃO",
+        "desc": "El sonido rey del portugués: empieza en 'a' nasal y desliza a 'u' nasal. ¡El aire nunca deja de salir por la nariz!",
+        "ejemplos": ["pão (/pɐ̃w̃/)", "não (/nɐ̃w̃/)", "coração (/koɾaˈsɐ̃w̃/)"],
+        "grupo": "Diptongos Nasales",
+    },
+    {
+        "id": "pt_dip_ae",
+        "simbolo": "/ɐ̃j̃/",
+        "nombre": "Diptongo Nasal ÃE",
+        "desc": "Desliza desde la 'a' nasal hacia una 'i' nasal suave y resonante.",
+        "ejemplos": ["mãe (/mɐ̃j̃/)", "pães (/pɐ̃j̃s/)", "capitães (/kapiˈtɐ̃j̃s/)"],
+        "grupo": "Diptongos Nasales",
+    },
+    {
+        "id": "pt_dip_oe",
+        "simbolo": "/õj̃/",
+        "nombre": "Diptongo Nasal ÕE",
+        "desc": "Comienza en 'o' nasal redondeada y finaliza deslizando suavemente a 'i' nasal.",
+        "ejemplos": ["põe (/põj̃/)", "ações (/aˈsõj̃s/)", "limões (/liˈmõj̃s/)"],
+        "grupo": "Diptongos Nasales",
+    },
+    {
+        "id": "pt_dip_ui",
+        "simbolo": "/ũj̃/",
+        "nombre": "Diptongo Nasal UI",
+        "desc": "Diptongo nasalizado de 'u' a 'i'. En 'muito', la combinación 'ui' es siempre completamente nasal.",
+        "ejemplos": ["muito (/ˈmũj̃tu/)"],
+        "grupo": "Diptongos Nasales",
+    },
+    # VOCALES ORALES
+    {
+        "id": "pt_a_oral",
+        "simbolo": "/a/",
+        "nombre": "La 'A' Abierta Oral",
+        "desc": "Boca relajada y abierta hacia abajo, la lengua descansa en el centro.",
+        "ejemplos": ["casa (/ˈkazɐ/)", "falar (/faˈlaɾ/)", "água (/ˈaɡwɐ/)"],
+        "grupo": "Vocales Orales",
+    },
+    {
+        "id": "pt_e_abierta",
+        "simbolo": "/ɛ/",
+        "nombre": "La 'E' Abierta (Aguda)",
+        "desc": "Boca más abierta que en español. Suena similar a la 'e' de 'bed' en inglés. Suele marcarse con tilde aguda (é).",
+        "ejemplos": ["café (/kaˈfɛ/)", "pé (/pɛ/)", "festa (/ˈfɛstɐ/)"],
+        "grupo": "Vocales Orales",
+    },
+    {
+        "id": "pt_e_cerrada",
+        "simbolo": "/e/",
+        "nombre": "La 'E' Cerrada (Circunfleja)",
+        "desc": "Labios estirados a los lados en sonrisa contenida. Suele llevar circunflejo (ê).",
+        "ejemplos": ["você (/voˈse/)", "mesa (/ˈmezɐ/)", "verde (/ˈveɾdʒi/)"],
+        "grupo": "Vocales Orales",
+    },
+    {
+        "id": "pt_i_oral",
+        "simbolo": "/i/",
+        "nombre": "La 'I' Oral",
+        "desc": "Labios estirados hacia los lados con tensión y lengua alta hacia adelante.",
+        "ejemplos": ["vida (/ˈvidɐ/)", "dia (/ˈdʒiɐ/)", "livro (/ˈlivɾu/)"],
+        "grupo": "Vocales Orales",
+    },
+    {
+        "id": "pt_o_abierta",
+        "simbolo": "/ɔ/",
+        "nombre": "La 'O' Abierta (Aguda)",
+        "desc": "Boca abierta en sentido vertical. Menos redondeo labial. Marcada con acento agudo (ó).",
+        "ejemplos": ["sol (/sɔw/)", "avó (/aˈvɔ/)", "porta (/ˈpɔɾtɐ/)"],
+        "grupo": "Vocales Orales",
+    },
+    {
+        "id": "pt_o_cerrada",
+        "simbolo": "/o/",
+        "nombre": "La 'O' Cerrada (Circunfleja)",
+        "desc": "Labios redondeados en círculo pequeño y tenso. Suele llevar circunflejo (ô).",
+        "ejemplos": ["avô (/aˈvo/)", "olho (/ˈoʎu/)", "dor (/doɾ/)"],
+        "grupo": "Vocales Orales",
+    },
+    {
+        "id": "pt_u_oral",
+        "simbolo": "/u/",
+        "nombre": "La 'U' Oral",
+        "desc": "Labios fuertemente proyectados hacia el exterior en círculo cerrado.",
+        "ejemplos": ["azul (/aˈzuw/)", "rua (/ˈhuɐ/)", "luz (/lus/)"],
+        "grupo": "Vocales Orales",
+    },
+    # REDUCCIONES VOCÁLICAS
+    {
+        "id": "pt_o_reducida",
+        "simbolo": "/u/",
+        "nombre": "Reducción de 'O' final → /u/",
+        "desc": "En Brasil, toda 'o' átona al final de palabra se pronuncia como /u/. Decir 'amigo' con 'o' suena foráneo.",
+        "ejemplos": ["amigo (/aˈmiɡu/)", "carro (/ˈkahu/)", "gato (/ˈɡatu/)"],
+        "grupo": "Reducciones Vocálicas",
+    },
+    {
+        "id": "pt_e_reducida",
+        "simbolo": "/i/",
+        "nombre": "Reducción de 'E' final → /i/",
+        "desc": "Toda 'e' átona al final de palabra se debilita y se pronuncia como /i/.",
+        "ejemplos": ["leite (/ˈlejtʃi/)", "tarde (/ˈtaɾdʒi/)", "quente (/ˈkẽtʃi/)"],
+        "grupo": "Reducciones Vocálicas",
+    },
+    # CONSONANTES
+    {
+        "id": "pt_tch",
+        "simbolo": "/tʃ/",
+        "nombre": "Palatalización de la 'T' (CH)",
+        "desc": "Antes de sonido 'i' (escrito ti o te final), la 'T' se pronuncia como 'CH' suave española.",
+        "ejemplos": ["noite (/ˈnojtʃi/)", "tio (/ˈtʃiu/)", "oito (/ˈojtʃu/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_dj",
+        "simbolo": "/dʒ/",
+        "nombre": "Palatalización de la 'D' (DJ)",
+        "desc": "Antes de sonido 'i' (escrito di o de final), la 'D' se transforma en 'DJ' (como 'judge' en inglés).",
+        "ejemplos": ["dia (/ˈdʒiɐ/)", "cidade (/siˈdadʒi/)", "onde (/ˈõdʒi/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_l_vocalizada",
+        "simbolo": "/w/",
+        "nombre": "La 'L' Vocalizada en Final de Sílaba",
+        "desc": "En Brasil, la 'L' al final de sílaba NUNCA toca el paladar: se convierte en sonido 'U' (/w/).",
+        "ejemplos": ["Brasil (/bɾaˈziw/)", "papel (/paˈpɛw/)", "fácil (/ˈfasiw/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_r_fuerte",
+        "simbolo": "/h/",
+        "nombre": "La 'R' Fuerte y 'RR' Aspirada",
+        "desc": "La 'R' inicial o 'RR' se pronuncia desde el fondo de la garganta como la 'J' suave o la 'H' inglesa, nunca vibrante múltiple.",
+        "ejemplos": ["rio (/ˈhiu/)", "carro (/ˈkahu/)", "rua (/ˈhuɐ/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_r_suave",
+        "simbolo": "/ɾ/",
+        "nombre": "La 'R' Suave / Tap",
+        "desc": "Entre vocales simples, un solo toque suave de la punta de la lengua contra el paladar (como 'pero' en español).",
+        "ejemplos": ["caro (/ˈkaɾu/)", "praia (/ˈpɾajɐ/)", "barato (/baˈɾatu/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_s_sonora",
+        "simbolo": "/z/",
+        "nombre": "La 'S' Sonora Intervocálica",
+        "desc": "La 'S' entre dos vocales vibra como una abeja (sonora). Haz vibrar tus cuerdas vocales.",
+        "ejemplos": ["mesa (/ˈmezɐ/)", "casa (/ˈkazɐ/)", "música (/ˈmuzikɐ/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_s_sorda",
+        "simbolo": "/s/",
+        "nombre": "La 'S' Sorda / Ç",
+        "desc": "Aire suave y continuo sin vibración de cuerdas vocales (con 'SS', 'Ç' o 'S' al inicio).",
+        "ejemplos": ["passo (/ˈpasu/)", "praça (/ˈpɾasɐ/)", "sol (/sɔw/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_j_sonora",
+        "simbolo": "/ʒ/",
+        "nombre": "La 'J' y 'G' Suave Sonora",
+        "desc": "Sonido continuo y sonoro tipo 'sh' vibrante (o la 'll' argentina con voz).",
+        "ejemplos": ["jogo (/ˈʒoɡu/)", "gente (/ˈʒẽtʃi/)", "hoje (/ˈoʒi/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_ch",
+        "simbolo": "/ʃ/",
+        "nombre": "El dígrafo 'CH' y 'X'",
+        "desc": "Sonido de mandar a callar ('shhh'). No choques la lengua como en la 'ch' española.",
+        "ejemplos": ["chave (/ˈʃavi/)", "caixa (/ˈkajʃɐ/) ", "baixo (/ˈbajʃu/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_nh",
+        "simbolo": "/ɲ/",
+        "nombre": "El dígrafo 'NH'",
+        "desc": "Similar a la 'Ñ' española, pero mucho más suave, nasal y deslizante.",
+        "ejemplos": ["manhã (/mɐ̃ˈɲɐ̃/)", "vinho (/ˈviɲu/)", "conhecer (/koɲeˈse/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_lh",
+        "simbolo": "/ʎ/",
+        "nombre": "El dígrafo 'LH'",
+        "desc": "L palatalizada. El lomo de la lengua se apoya amplio contra el paladar (como 'millón').",
+        "ejemplos": ["filho (/ˈfiʎu/)", "mulher (/muˈʎɛ/) ", "melhor (/meˈʎɔ/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_b",
+        "simbolo": "/b/",
+        "nombre": "La 'B' Oclusiva Fuerte",
+        "desc": "En portugués la 'B' es siempre oclusiva y firme con labios juntos, no fricativa ni débil.",
+        "ejemplos": ["bola (/ˈbɔlɐ/)", "bom (/bõ/)", "bem (/bẽj̃/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_v",
+        "simbolo": "/v/",
+        "nombre": "La 'V' Labiodental",
+        "desc": "¡Clave para hispanohablantes! Dientes superiores tocan el labio inferior con vibración sonora.",
+        "ejemplos": ["verde (/ˈveɾdʒi/)", "você (/voˈse/)", "vida (/ˈvidɐ/)"],
+        "grupo": "Consonantes",
+    },
+    {
+        "id": "pt_m",
+        "simbolo": "/m/",
+        "nombre": "La 'M' Inicial",
+        "desc": "Labios juntos al inicio de sílaba. Al final de sílaba nunca se cierra, solo nasaliza la vocal previa.",
+        "ejemplos": ["mão (/mɐ̃w̃/)", "muito (/ˈmũj̃tu/)", "mar (/maɾ/)"],
+        "grupo": "Consonantes",
+    },
+]
 
-@router.get("/api/connected_speech")
-def obtener_connected_speech():
-    reglas = [
+CONNECTED_SPEECH_EN = [
         {
             "id": "assim_t",
             "regla": "T + Y = CH",
@@ -541,5 +799,109 @@ def obtener_connected_speech():
             "ejemplos": ["I am going to (I'ma)", "Come on (C'mon)"],
         },
     ]
-    return reglas
+
+CONNECTED_SPEECH_PT = [
+    {
+        "id": "pt_red_pra_pro",
+        "regla": "Para a / Para o → Pra / Pro",
+        "nombre": "Contracciones de 'Para'",
+        "desc": "En el 99% de las conversaciones en Brasil, 'para' colapsa completamente en 'pra' o 'pro'.",
+        "ejemplos": [
+            "Vou para a praia (Vou pra praia)",
+            "Olha para o céu (Olha pro céu)",
+            "Isso é para você (Isso é pra você)",
+        ],
+    },
+    {
+        "id": "pt_red_ce_ta",
+        "regla": "Você está → Cê tá",
+        "nombre": "Colapso de Você + Estar",
+        "desc": "'Você' se reduce a 'cê' y 'está' pierde su primera sílaba convirtiéndose en 'tá'.",
+        "ejemplos": [
+            "Você está bem? (Cê tá bem?)",
+            "O que você está fazendo? (O que cê tá fazendo?)",
+            "Você está onde? (Cê tá onde?)",
+        ],
+    },
+    {
+        "id": "pt_red_estar",
+        "regla": "Estou / Estamos → Tô / Tamo",
+        "nombre": "Elisión del Verbo Estar",
+        "desc": "Las formas de 'estar' casi siempre pierden el prefijo 'es-' en el habla cotidiana.",
+        "ejemplos": [
+            "Eu estou aqui (Tô aqui)",
+            "Nós estamos prontos (Tamo pronto)",
+            "Ela está esperando (Ela tá esperando)",
+        ],
+    },
+    {
+        "id": "pt_queda_r_inf",
+        "regla": "Verbo + R final → Cae la 'R'",
+        "nombre": "Caída de la 'R' en el Infinitivo",
+        "desc": "Al hablar a velocidad normal, los brasileños omiten la 'R' final de los verbos y alargan la vocal acentuada.",
+        "ejemplos": [
+            "Vamos fazer (Vamu fazê)",
+            "Vou falar com ele (Vou falá com ele)",
+            "Quer comer agora? (Qué comê agora?)",
+        ],
+    },
+    {
+        "id": "pt_enlace_voc",
+        "regla": "Vocal + Vocal → Fusión fluida",
+        "nombre": "Enlace Vocálico Continuo",
+        "desc": "Cuando una palabra termina en vocal y la siguiente empieza en vocal, se fusionan sin pausa melódica.",
+        "ejemplos": [
+            "De onde você é? (Diondi cê é?)",
+            "Está aqui dentro (Táqui dentro)",
+            "Vai ir embora? (Vai irimbora?)",
+        ],
+    },
+    {
+        "id": "pt_red_num",
+        "regla": "Em + Um / Uma → Num / Numa",
+        "nombre": "Contracción Nasal Num / Numa",
+        "desc": "'Em' se une obligatoriamente con los artículos indeterminados creando una sola sílaba nasal.",
+        "ejemplos": [
+            "Moro em um apartamento (Moro num apartamento)",
+            "Pensei em uma coisa (Pensei numa coisa)",
+            "Ficamos em um hotel (Ficamos num hotel)",
+        ],
+    },
+    {
+        "id": "pt_red_pera",
+        "regla": "Espera aí → Peraí",
+        "nombre": "Colapso de Expresiones Comunes",
+        "desc": "Llamadas de atención y frases hechas de altísima frecuencia que se comprimen en una palabra rápida.",
+        "ejemplos": [
+            "Espera aí um poco (Peraí um pouco)",
+            "Olha aí o resultado (Óia aí o resultado)",
+            "Deixa eu ver isso (Dêx'eu vê)",
+        ],
+    },
+    {
+        "id": "pt_gente_nos",
+        "regla": "A gente + Verbo singular",
+        "nombre": "El fenómeno 'A gente'",
+        "desc": "En Brasil, 'a gente' sustituye a 'nós' en la inmensa mayoría de las situaciones y siempre se conjuga en 3ª persona singular.",
+        "ejemplos": [
+            "A gente vai amanhã (A gente vai)",
+            "A gente sabe disso (A gente sabe)",
+            "A gente conversou ontem (A gente conversou)",
+        ],
+    },
+]
+
+
+@router.get("/api/fonemas")
+def obtener_fonemas(idioma: str = Depends(get_current_language)):
+    if idioma == "pt":
+        return FONEMAS_PT
+    return FONEMAS_EN
+
+
+@router.get("/api/connected_speech")
+def obtener_connected_speech(idioma: str = Depends(get_current_language)):
+    if idioma == "pt":
+        return CONNECTED_SPEECH_PT
+    return CONNECTED_SPEECH_EN
 

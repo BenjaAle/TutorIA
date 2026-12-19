@@ -32,11 +32,20 @@ GEMINI_MODEL = "gemini-2.5-flash"
 client = genai.Client(api_key=api_key_gemini)
 security = HTTPBearer()
 
+from languages import get_language_config, LANGUAGES, DEFAULT_LANGUAGE
+
 # Configuraciones de Anki
 NOMBRE_MAZO = "Ingles_IA"
 NOMBRE_TIPO_CARTA = "Basic"
 CAMPO_FRENTE = "Front"
 CAMPO_REVERSO = "Back"
+
+
+def get_deck_name(idioma: str = "en", categoria: str = "Vocabulario") -> str:
+    cfg = get_language_config(idioma)
+    mazo_base = cfg.get("mazo_anki", "Ingles_IA")
+    return f"{mazo_base}::{categoria}"
+
 
 # Autenticación
 def get_current_user(cred: HTTPAuthorizationCredentials = Depends(security)):
@@ -54,15 +63,23 @@ def get_current_user(cred: HTTPAuthorizationCredentials = Depends(security)):
 VOCAL_TTS = "en-US-AvaNeural"
 audio_sem = asyncio.Semaphore(5)
 
-async def generar_audio(texto, nombre_archivo, voz=VOCAL_TTS, retries=3):
+
+async def generar_audio(texto, nombre_archivo, voz=None, idioma="en", retries=3):
     try:
         if not texto or len(texto.strip()) == 0:
             return
+
+        # Si no se pasó voz explícita, usar la voz configurada para el idioma
+        if not voz or voz == VOCAL_TTS:
+            cfg = get_language_config(idioma)
+            voz_elegida = cfg.get("tts_voz", VOCAL_TTS) if idioma == "pt" else voz or VOCAL_TTS
+        else:
+            voz_elegida = voz
+
         async with audio_sem:
             for intento in range(retries):
                 try:
-                    # comunicacion = edge_tts.Communicate(texto, voz, rate="-5%")
-                    comunicacion = edge_tts.Communicate(texto, voz)
+                    comunicacion = edge_tts.Communicate(texto, voz_elegida)
                     await comunicacion.save(nombre_archivo)
                     if os.path.exists(nombre_archivo) and os.path.getsize(nombre_archivo) > 0:
                         return

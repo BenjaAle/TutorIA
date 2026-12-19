@@ -29,6 +29,7 @@ import {
 import ClozeWordSelector from "./anki/ClozeWordSelector";
 import AnkiCardPreview from "./anki/AnkiCardPreview";
 import AnkiImagePicker from "./anki/AnkiImagePicker";
+import { useLanguage } from "../context/LanguageContext";
 
 // Re-exportar tipos y utilidades para compatibilidad total en todo el proyecto
 export type { CartaAnki, EjemploCarta, PexelsFoto };
@@ -53,6 +54,7 @@ export default function ModalAnki({
   onSuccess,
   origen,
 }: ModalAnkiProps) {
+  const { language, langConfig } = useLanguage();
   // Estado local para manejar las cartas mientras el usuario las edita o borra
   const [cartas, setCartas] = useState<CartaAnki[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -337,12 +339,16 @@ export default function ModalAnki({
     setInjectedLoading(true);
     setImageError(null);
     try {
-      const res = await fetch("/inyectar_cartas", {
+      const cartasConIdioma = cartas.map((c) => ({
+        ...c,
+        idioma: c.idioma || language,
+      }));
+      const res = await fetch(`/inyectar_cartas?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
-          cartas: cartas,
+          cartas: cartasConIdioma,
           forzar_sin_imagen: forzarSinImagen,
         }),
       });
@@ -390,7 +396,7 @@ export default function ModalAnki({
             return list;
           });
           if (palabrasNuevas.length > 0) {
-            await fetch("/api/vocabulario", {
+            await fetch(`/api/vocabulario?idioma=${language}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ palabras: palabrasNuevas }),
@@ -730,7 +736,7 @@ export default function ModalAnki({
               </span>
             ) : (
               <>
-                Mazo destino: <span className="text-foreground">Ingles_IA</span>
+                Mazo destino: <span className="text-foreground">{langConfig.deckName}</span>
               </>
             )}
           </p>

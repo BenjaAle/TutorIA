@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
+import { useLanguage } from "../context/LanguageContext";
 
 type Token =
   | { type: "text"; val: string }
@@ -541,6 +542,7 @@ function ClozeItemComponent({
 }
 
 export default function ClozePage() {
+  const { language } = useLanguage();
   const [oraciones, setOraciones] = useState<Oracion[]>([]);
   const [loading, setLoading] = useState(true);
   const [generando, setGenerando] = useState(false);
@@ -553,14 +555,14 @@ export default function ClozePage() {
 
   useEffect(() => {
     cargarOraciones();
-  }, [source]);
+  }, [source, language]);
 
   const cargarOraciones = async () => {
     setLoading(true);
     setResults({});
     setError(null);
     try {
-      const res = await fetch(`/ejercicios/cloze?origen=${source}`);
+      const res = await fetch(`/ejercicios/cloze?origen=${source}&idioma=${language}`);
       if (!res.ok) throw new Error("Error en la petición de ejercicios.");
       const data = await res.json();
       setOraciones(data.oraciones || []);
@@ -575,7 +577,7 @@ export default function ClozePage() {
   const generarConIA = async () => {
     setGenerando(true);
     try {
-      const res = await fetch("/ejercicios/generar_cloze", { method: "POST" });
+      const res = await fetch(`/ejercicios/generar_cloze?idioma=${language}`, { method: "POST" });
       const data = await res.json();
       if (data.exito) {
         if (source === "ia") await cargarOraciones();

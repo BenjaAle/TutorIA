@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Speech, Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "../context/LanguageContext";
 
 interface Fonema {
   id: string;
@@ -22,9 +23,8 @@ interface ReglaSpeech {
   ejemplos: string[];
 }
 
-const FONEMA_GROUPS = ["Vocales", "Diptongos", "Consonantes"];
-
 export default function FoneticaPage() {
+  const { language } = useLanguage();
   const [fonemas, setFonemas] = useState<Fonema[]>([]);
   const [reglas, setReglas] = useState<ReglaSpeech[]>([]);
   const [activeFonema, setActiveFonema] = useState<Fonema | null>(null);
@@ -33,14 +33,17 @@ export default function FoneticaPage() {
     // 1. Cargar la Tabla Fonética
     const cargarFonemas = async () => {
       try {
-        const res = await fetch("/api/fonemas");
+        const res = await fetch(`/api/fonemas?idioma=${language}`);
         if (res.ok) {
           const data: Fonema[] = await res.json();
-          // Procesar y agrupar por índice, ya que el backend los envía en orden
+          // Procesar y agrupar por grupo provisto por el backend o fallback por índice
           const procesados = data.map((f, i) => {
-            let grupo = "Consonantes";
-            if (i < 12) grupo = "Vocales";
-            else if (i < 20) grupo = "Diptongos";
+            let grupo = f.grupo;
+            if (!grupo) {
+              if (i < 12) grupo = "Vocales";
+              else if (i < 20) grupo = "Diptongos";
+              else grupo = "Consonantes";
+            }
 
             const primerEjemplo = f.ejemplos.length > 0 ? f.ejemplos[0] : "";
             const partes = primerEjemplo.split(" ");
@@ -60,7 +63,7 @@ export default function FoneticaPage() {
     // 2. Cargar Connected Speech
     const cargarConnectedSpeech = async () => {
       try {
-        const res = await fetch("/api/connected_speech");
+        const res = await fetch(`/api/connected_speech?idioma=${language}`);
         if (res.ok) {
           const data = await res.json();
           setReglas(data);
@@ -72,7 +75,10 @@ export default function FoneticaPage() {
 
     cargarFonemas();
     cargarConnectedSpeech();
-  }, []);
+  }, [language]);
+
+  // Grupos calculados dinámicamente preservando el orden en que aparecen
+  const grupos = Array.from(new Set(fonemas.map((p) => p.grupo || "Otros")));
 
   // Manejador de click en tarjeta de fonema
   const handleClickFonema = (f: Fonema) => {
@@ -81,8 +87,9 @@ export default function FoneticaPage() {
       (window as any).currentFoneticaAudio.pause();
     }
 
-    // Ruta donde el backend (FastAPI) sirve los audios estáticos
-    const url = `http://localhost:8000/static/audios/fonemas/${f.id}.mp3`;
+    // Ruta donde el backend sirve los audios estáticos según el idioma
+    const folder = language === "pt" ? "fonemas_pt" : "fonemas";
+    const url = `/static/audios/${folder}/${f.id}.mp3`;
     const audio = new Audio(url);
     (window as any).currentFoneticaAudio = audio;
     audio
@@ -103,7 +110,7 @@ export default function FoneticaPage() {
     const textoAReproducir = frasesLimpias.join(". ");
 
     const utterance = new SpeechSynthesisUtterance(textoAReproducir);
-    utterance.lang = "en-US";
+    utterance.lang = language === "pt" ? "pt-BR" : "en-US";
     utterance.rate = 0.9; // Velocidad 90%
 
     window.speechSynthesis.speak(utterance);
@@ -115,10 +122,14 @@ export default function FoneticaPage() {
         <header className="flex items-center gap-3 border-b border-border pl-16 pr-4 py-3 md:px-8 md:py-4 bg-background z-10 sticky top-0">
           <div className="min-w-0 flex-1 flex flex-col">
             <h2 className="truncate font-serif text-2xl font-bold md:text-3xl">
-              Fonética
+              {language === "pt"
+                ? "Fonética do Português do Brasil"
+                : "Fonética del Inglés"}
             </h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Los 44 fonemas del inglés y reglas de discurso conectado.
+              {language === "pt"
+                ? "Vogais nasais, ditongos, reduções e regras de fala conectada brasileira."
+                : "Los 44 fonemas del inglés y reglas de discurso conectado."}
             </p>
           </div>
         </header>
@@ -127,7 +138,7 @@ export default function FoneticaPage() {
           {/* Seccion FONEMAS */}
           <div className="flex flex-col-reverse gap-8 lg:grid lg:grid-cols-[1fr_20rem]">
             <div className="space-y-10">
-              {FONEMA_GROUPS.map((group) => {
+              {grupos.map((group) => {
                 const items = fonemas.filter((p) => p.grupo === group);
                 if (items.length === 0) return null;
                 return (
@@ -233,12 +244,14 @@ export default function FoneticaPage() {
           <section className="mb-20">
             <header className="mb-8">
               <h2 className="font-serif text-2xl font-bold flex items-center gap-2">
-                Discurso Conectado
+                {language === "pt"
+                  ? "Fala Conectada (Connected Speech)"
+                  : "Discurso Conectado"}
               </h2>
               <p className="text-muted-foreground text-sm mt-1 max-w-2xl">
-                Cómo los hablantes nativos unen, cortan y transforman las
-                palabras a velocidad real. Haz click en cualquier tarjeta para
-                escuchar.
+                {language === "pt"
+                  ? "Como falantes nativos do Brasil conectam, reduzem e contraem palavras no dia a dia. Clique em qualquer cartão para ouvir."
+                  : "Cómo los hablantes nativos unen, cortan y transforman las palabras a velocidad real. Haz click en cualquier tarjeta para escuchar."}
               </p>
             </header>
 

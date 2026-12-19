@@ -31,6 +31,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/field";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "../context/LanguageContext";
+import LanguageSelector from "../components/LanguageSelector";
 
 // Cada historia tiene id, titulo y si esta fijada o no
 interface HistoriaPreview {
@@ -51,14 +53,25 @@ interface LineaHistoria {
 }
 
 type Mode = "completo" | "lectura" | "escucha";
-const MODES: { id: Mode; label: string; detail: string }[] = [
-  { id: "completo", label: "Inglés + Español", detail: "Subtítulos y audio" },
-  { id: "lectura", label: "Inglés + IPA", detail: "Sin español" },
-  { id: "escucha", label: "Solo Audio", detail: "Inmersión total" },
-];
 const RATES = [0.75, 1, 1.25, 1.5];
 
 export default function HistoriasPage() {
+  const { language, langConfig } = useLanguage();
+
+  const modes: { id: Mode; label: string; detail: string }[] = [
+    {
+      id: "completo",
+      label: `${langConfig.name} + Español`,
+      detail: "Subtítulos y audio",
+    },
+    {
+      id: "lectura",
+      label: `${langConfig.name} + IPA`,
+      detail: "Sin español",
+    },
+    { id: "escucha", label: "Solo Audio", detail: "Inmersión total" },
+  ];
+
   // Sidebar State
   const [listaHistorias, setListaHistorias] = useState<HistoriaPreview[]>([]);
   const [tema, setTema] = useState("");
@@ -101,18 +114,20 @@ export default function HistoriasPage() {
   useEffect(() => {
     cargarVocabulario();
     cargarListaHistorias();
-  }, []);
+    setHistoriaActiva(null);
+    setLineas([]);
+  }, [language]);
 
   const cargarVocabulario = async () => {
     try {
-      const res = await fetch("/api/vocabulario");
+      const res = await fetch(`/api/vocabulario?idioma=${language}`);
       if (res.ok) setPalabrasEnAnki(await res.json());
     } catch (err) {}
   };
 
   const cargarListaHistorias = async () => {
     try {
-      const res = await fetch("/api/lista_historias");
+      const res = await fetch(`/api/lista_historias?idioma=${language}`);
       if (res.ok) setListaHistorias(await res.json());
     } catch (err) {}
   };
@@ -343,7 +358,7 @@ export default function HistoriasPage() {
     traduccionContexto: string = "",
   ) => {
     try {
-      const res = await fetch("/proponer_carta_unica", {
+      const res = await fetch(`/proponer_carta_unica?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -436,24 +451,31 @@ export default function HistoriasPage() {
 
           <div className="flex-1 overflow-y-auto w-full scrollbar-hide">
             <div className="p-5 border-b border-border">
+              <div className="mb-4">
+                <LanguageSelector />
+              </div>
               <h3 className="font-serif text-lg font-semibold mb-4">
-                Nueva Historia
+                {language === "pt" ? "Nova História" : "Nueva Historia"}
               </h3>
               <div className="space-y-4">
                 <div>
                   <Label className="text-xs text-muted-foreground font-medium mb-1.5 block">
-                    Temática
+                    {language === "pt" ? "Temática" : "Temática"}
                   </Label>
                   <textarea
                     value={tema}
                     onChange={(e) => setTema(e.target.value)}
-                    placeholder="Ej.: un misterio en Londres..."
+                    placeholder={
+                      language === "pt"
+                        ? "Ex.: um passeio pelas praias do Rio de Janeiro..."
+                        : "Ej.: un misterio en Londres..."
+                    }
                     className="w-full min-h-[80px] rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-ring resize-none"
                   />
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground font-medium mb-1.5 block">
-                    Nivel
+                    {language === "pt" ? "Nível" : "Nivel"}
                   </Label>
                   <select
                     value={dificultad}
@@ -477,7 +499,13 @@ export default function HistoriasPage() {
                   ) : (
                     <Sparkles className="mr-2 size-4" />
                   )}
-                  {generando ? "Generando..." : "Crear Historia con IA"}
+                  {generando
+                    ? language === "pt"
+                      ? "Gerando..."
+                      : "Generando..."
+                    : language === "pt"
+                    ? "Criar História com IA"
+                    : "Crear Historia con IA"}
                 </Button>
               </div>
             </div>
@@ -622,7 +650,7 @@ export default function HistoriasPage() {
                   role="tablist"
                   className="flex md:grid md:grid-cols-3 gap-2 min-w-max md:min-w-0"
                 >
-                  {MODES.map((m) => (
+                  {modes.map((m) => (
                     <button
                       key={m.id}
                       role="tab"

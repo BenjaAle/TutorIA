@@ -5,10 +5,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from google.genai import types
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 
 from config import GEMINI_MODEL, client, get_current_user
+from languages import get_current_language
 from database import get_db
 from db_models import (
     EvaluacionSpeaking,
@@ -28,51 +29,66 @@ router = APIRouter(tags=["Speaking"])
 SPEAKING_AUDIO_DIR = os.path.join("static", "audios", "speaking")
 os.makedirs(SPEAKING_AUDIO_DIR, exist_ok=True)
 
-# Cargar temas predefinidos desde el archivo JSON externo
-RUTA_TEMAS = os.path.abspath(
+# Rutas de temas predefinidos para inglés y portugués
+RUTA_TEMAS_EN = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "data", "temas_predefinidos.json")
+)
+RUTA_TEMAS_PT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "data", "temas_predefinidos_pt.json")
 )
 
 
-def cargar_temas_predefinidos() -> list:
+def cargar_temas_predefinidos(idioma: str = "en") -> list:
+    ruta = RUTA_TEMAS_PT if idioma == "pt" else RUTA_TEMAS_EN
     try:
-        with open(RUTA_TEMAS, "r", encoding="utf-8") as f:
+        with open(ruta, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:
-        print(f"Error cargando temas_predefinidos.json: {e}")
+        print(f"Error cargando temas {ruta}: {e}")
         return []
 
 
-TEMAS_PREDEFINIDOS = cargar_temas_predefinidos()
-
-
 @router.get("/temas")
-def obtener_temas():
-    """Retorna la lista de temas sugeridos para practicar speaking."""
-    return {"temas": cargar_temas_predefinidos()}
+def obtener_temas(idioma: str = Depends(get_current_language)):
+    """Retorna la lista de temas sugeridos para practicar speaking según el idioma."""
+    return {"temas": cargar_temas_predefinidos(idioma)}
 
 
 @router.post("/generar_tema")
 def generar_tema_con_ia(
     req: GenerarTemaRequest,
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
 ):
     """Genera un tema o pregunta de speaking personalizado con IA."""
     try:
         nivel = req.nivel or "B2"
-        intereses = req.intereses or "General topics, hobbies, technology, culture"
+        intereses = req.intereses or ("Cultura brasileira, viagens, hobbies, tecnologia" if idioma == "pt" else "General topics, hobbies, technology, culture")
 
-        prompt = f"""
-        Generate an engaging and natural English Speaking prompt for an English learner at level {nivel}.
-        Student interests: {intereses}.
-        
-        Requirements:
-        1. "titulo": Short catchy title in English.
-        2. "pregunta": Full, engaging question or prompt in English (1-2 sentences).
-        3. "puntos_guia": 3 to 4 guiding questions in English.
-        4. "vocabulario_sugerido": Exactly 4 to 6 high-value words, collocations, or phrasal verbs in English with natural Spanish translations and part-of-speech type to equip the student with vocabulary beforehand.
-        5. "duracion_recomendada": e.g. "60 - 90 seg".
-        """
+        if idioma == "pt":
+            prompt = f"""
+            Gere um tema estimulante, autêntico e natural de Speaking em Português do Brasil para um estudante de nível {nivel}.
+            Interesses do estudante: {intereses}.
+            
+            Requisitos:
+            1. "titulo": Título curto e chamativo em Português.
+            2. "pregunta": Pergunta ou tópico engajador em Português brasileiro (1-2 frases).
+            3. "puntos_guia": 3 a 4 perguntas-guia em Português para nortear a fala.
+            4. "vocabulario_sugerido": Exatamente 4 a 6 palavras, colocações ou expressões autênticas brasileiras ("en": termo em português, "es": tradução natural para espanhol, "tipo": classe gramatical/expressão).
+            5. "duracion_recomendada": ex: "60 - 90 seg".
+            """
+        else:
+            prompt = f"""
+            Generate an engaging and natural English Speaking prompt for an English learner at level {nivel}.
+            Student interests: {intereses}.
+            
+            Requirements:
+            1. "titulo": Short catchy title in English.
+            2. "pregunta": Full, engaging question or prompt in English (1-2 sentences).
+            3. "puntos_guia": 3 to 4 guiding questions in English.
+            4. "vocabulario_sugerido": Exactly 4 to 6 high-value words, collocations, or phrasal verbs in English with natural Spanish translations and part-of-speech type to equip the student with vocabulary beforehand.
+            5. "duracion_recomendada": e.g. "60 - 90 seg".
+            """
 
         configuracion = types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -104,21 +120,34 @@ def generar_tema_con_ia(
 def sugerir_vocabulario_tema(
     req: SugerirVocabularioTemaRequest,
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
 ):
     """Genera entre 5 y 6 palabras o colocaciones clave para preparar al alumno sobre un tema específico."""
     tema_limpio = req.tema.strip()
     if not tema_limpio:
         raise HTTPException(status_code=400, detail="El tema no puede estar vacío.")
 
-    prompt = f"""
-    Eres un entrenador experto de English Speaking para hispanohablantes.
-    El estudiante va a hablar sobre este tema o pregunta:
-    "{tema_limpio}"
-    Nivel de inglés del estudiante: {req.nivel or "B2"}.
+    if idioma == "pt":
+        prompt = f"""
+        Você é um treinador especialista em conversação de Português do Brasil para falantes de espanhol.
+        O estudante vai falar sobre este tema ou pergunta:
+        "{tema_limpio}"
+        Nível de português do estudante: {req.nivel or "B2"}.
 
-    Tu misión es entregarle entre 5 y 6 'Power Words', colocaciones auténticas o phrasal verbs indispensables en inglés que un nativo usaría naturalmente para este tema.
-    Para cada término, incluye su traducción concisa y natural al español y su tipo (ej: 'sustantivo', 'phrasal verb', 'colocación', 'expresión').
-    """
+        Sua missão é entregar entre 5 e 6 palavras de alto valor, expressões idiomáticas comuns brasileiras ou colocações autênticas que um nativo do Brasil usaria com naturalidade para este tema.
+        Para cada termo, inclua sua tradução concisa e natural ao espanhol no campo 'es' e seu tipo no campo 'tipo' (ex: 'substantivo', 'colocação', 'expressão', 'verbo').
+        No campo 'en', coloque o termo em português do Brasil.
+        """
+    else:
+        prompt = f"""
+        Eres un entrenador experto de English Speaking para hispanohablantes.
+        El estudiante va a hablar sobre este tema o pregunta:
+        "{tema_limpio}"
+        Nivel de inglés del estudiante: {req.nivel or "B2"}.
+
+        Tu misión es entregarle entre 5 y 6 'Power Words', colocaciones auténticas o phrasal verbs indispensables en inglés que un nativo usaría naturalmente para este tema.
+        Para cada término, incluye su traducción concisa y natural al español y su tipo (ej: 'sustantivo', 'phrasal verb', 'colocación', 'expresión').
+        """
 
     try:
         configuracion = types.GenerateContentConfig(
@@ -151,10 +180,18 @@ async def evaluar_speaking(
     audio: UploadFile = File(...),
     topic: str = Form("Free Speech"),
     duracion_segundos: float = Form(0.0),
+    idioma: str = Form(None),
     user_id: str = Depends(get_current_user),
+    lang_dep: str = Depends(get_current_language),
     db: Session = Depends(get_db),
 ):
     """Recibe la grabación de voz del usuario, la evalúa con Gemini y retorna sus métricas."""
+    target_lang = idioma or lang_dep or "en"
+    if str(target_lang).lower().startswith("pt"):
+        target_lang = "pt"
+    else:
+        target_lang = "en"
+
     try:
         audio_bytes = await audio.read()
         if len(audio_bytes) < 500:
@@ -185,50 +222,96 @@ async def evaluar_speaking(
         # Audio listo para gemini
         part_audio = types.Part.from_bytes(data=audio_bytes, mime_type=content_type)
 
-        prompt_evaluacion = f"""
-        You are an official, objective, and rigorous English speaking examiner and speech evaluation specialist (similar to a certified IELTS/TOEFL Speaking Examiner).
-        Listen carefully to the student's audio recording.
-        Topic assigned: "{topic}".
-        Duration of recording: approximately {duracion_segundos:.1f} seconds.
+        if target_lang == "pt":
+            prompt_evaluacion = f"""
+            Você é um examinador oficial e especialista em avaliação oral de Português do Brasil (com o rigor e metodologia do exame Celpe-Bras).
+            Ouça atentamente a gravação de áudio do estudante.
+            Tópico designado: "{topic}".
+            Duração da gravação: aproximadamente {duracion_segundos:.1f} segundos.
 
-        CRITICAL EVALUATION GUIDELINES:
-        - BE COMPLETELY OBJECTIVE, IMPARTIAL, AND REALISTIC. Do NOT inflate scores out of politeness or false encouragement. True progress requires honest diagnostic feedback.
-        - If the student speaks broken English, makes frequent pauses, has poor pronunciation, or commits basic grammar errors, REFLECT THIS ACCURATELY in the scores (e.g., A1/A2 with scores in the 30-55 range).
-        - If they perform well with minor slips, evaluate at B1 or B2 (60-79). Only award 80+ (C1/C2) to genuinely fluent, articulate, and grammatically complex speech.
+            DIRETRIZES CRÍTICAS DE AVALIAÇÃO:
+            - SEJA COMPLETAMENTE OBJETIVO, IMPARCIAL E REALISTA. O progresso real requer diagnóstico honesto e preciso.
+            - Se o estudante falar 'portunhol' (misturando espanhol e português, usando fonemas espanhóis como /x/, sintaxe espanhola ou falsos amigos), tiver pausas frequentes ou errar vogais nasais (/ã/, /õ/), REFLETA ISSO COM FIDELIDADE nas notas (ex: A1/A2 entre 30 e 55).
+            - Se falar com clareza e deslizes menores, avalie como B1 ou B2 (60-79). Apenas pontue 80+ (C1/C2) para fala genuinamente fluente, idiomática e natural do Brasil.
 
-        SPANISH CODE-SWITCHING & LEXICAL BRIDGES ("puentes_lexicos"):
-        - If the student used Spanish words or short phrases when stuck or missing an English word (e.g. "I went to the centro de acopio to give away some clothes"):
-          * DO NOT treat this as a humiliating or severe grammatical failure; it is a valid learning bridge.
-          * In "transcription", transcribe faithfully what they said (both the English parts and Spanish parts).
-          * In "puentes_lexicos", include an item for EVERY Spanish word/phrase used:
-            - "dicho_espanol": The exact Spanish word or phrase spoken (e.g. "centro de acopio").
-            - "equivalente_ingles": The most natural, idiomatic native English expression/collocation (e.g. "donation drop-off center" or "collection point").
-            - "ejemplo": A clean, natural example sentence in English demonstrating this equivalent in action (ESTRICTAMENTE PROHIBIDO corchetes [ ]).
-            - "explicacion": A concise, clear tip in Spanish explaining why this term fits and how to remember it.
-          * If the student spoke purely in English without using any Spanish words, set "puentes_lexicos" to an empty list [].
+            PUENTES LÉXICOS (TRANSIÇÃO ESPANHOL -> PORTUGUÊS):
+            - Se o estudante usou palavras ou frases curtas em espanhol por ter travado ou não lembrar do termo em português:
+              * Não trate como fracasso humilhante; é uma ponte de aprendizagem natural.
+              * Em "transcription", transcreva fielmente o que foi dito (tanto a parte em português quanto em espanhol).
+              * Em "puentes_lexicos", inclua um item para CADA palavra/frase falada em espanhol:
+                - "dicho_espanol": A palavra ou frase exata falada em espanhol.
+                - "equivalente_ingles": O equivalente mais natural e idiomático do Português do Brasil (o campo se chama equivalente_ingles por compatibilidade estrutural).
+                - "ejemplo": Frase de exemplo limpa e natural em Português do Brasil aplicando o termo (ESTRITAMENTE PROIBIDO colchetes [ ]).
+                - "explicacion": Dica concisa e clara em espanhol explicando o uso e como memorizar.
+              * Se o estudante falou puramente em português sem usar palavras em espanhol, defina "puentes_lexicos" como lista vazia [].
 
-        Evaluate across these four dimensions:
-        1. Pronunciation & Clarity (0-100): Phoneme accuracy, syllable stress, intonation, comprehensibility. If words were mispronounced or unintelligible, lower the score accordingly.
-        2. Fluency & Coherence (0-100): Hesitation, unnatural silences, rate of speech, and filler sounds ("uh", "um", "like", "you know").
-        3. Grammatical Accuracy (0-100): Tense consistency, preposition use, word order, subject-verb agreement. Catch real mistakes.
-        4. Vocabulary & Lexical Resource (0-100): Breadth of vocabulary, precision, avoidance of overused words, ability to paraphrase.
+            Avalie nestas quatro dimensões:
+            1. Pronúncia e Clareza (0-100): Fonologia brasileira (vogais nasais /ã/, /õ/, palatalização de -te/-de em /tʃ/ e /dʒ/, 'r' velar/gutural, vocalização do 'l' final como /w/).
+            2. Fluência e Coerência (0-100): Hesitações, silêncios, velocidade e marcadores orais comuns ("é...", "tipo...", "né?").
+            3. Correção Gramatical (0-100): Colocação pronominal brasileira, concordância verbal (a gente vai, eles foram), preposições e tempos verbais.
+            4. Vocabulário e Recursos Léxicos (0-100): Vocabulário autêntico do Brasil, expressões idiomáticas e eliminação de falsos cognatos com o espanhol.
 
-        CRITICAL FORMATTING RULE FOR "grammar.errors":
-        Each element in "errors" MUST be a single, complete object containing all 3 fields together:
-        original, correction, and explanation.
+            REGRA CRÍTICA PARA "grammar.errors":
+            Cada elemento em "errors" DEVE ser um objeto completo contendo os 3 campos:
+            original, correction, e explanation (em espanhol).
 
-        CRITICAL CONTENT REQUIREMENTS:
-        - "transcription": Verbatim transcription of what the user said (English and any Spanish bridges used). Do not invent words.
-        - "overall_score": Realistic integer 0-100 reflecting the 4 dimensions.
-        - "cefr_level": Strictly one of 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'.
-        - "fluency": Score 0-100, estimated WPM, pace evaluation ('Demasiado lento', 'Vacilante', 'Ritmo natural', 'Demasiado rápido'), detected filler words (e.g. 'um', 'uh', 'like'), and objective critique in Spanish.
-        - "pronunciation": Score 0-100, clarity rating ('Deficiente', 'Necesita práctica', 'Aceptable', 'Buena', 'Excelente'), problematic words (word, IPA, actionable tip in Spanish), and phonetic feedback in Spanish.
-        - "grammar": Score 0-100, errors list (each containing original phrase, correction, and rule explanation in Spanish), and feedback in Spanish.
-        - "vocabulary": Score 0-100, suggestions list (original_word, better_alternative, ipa, traduccion_es, example_sentence WITHOUT square brackets [ ], example_translation_es, explanation in Spanish), and lexical feedback in Spanish.
-        - "puentes_lexicos": List of bridges for words/phrases spoken in Spanish (dicho_espanol, equivalente_ingles, ipa, ejemplo, ejemplo_espanol, explicacion), or empty list [] if user spoke only English.
-        - "native_reformulation": Natural, fluent English reformulation of the student's intended message.
-        - "tutor_feedback": Constructive summary in Spanish with strengths, main weaknesses, and 2 concrete next steps.
-        """
+            REQUISITOS DE CONTEÚDO:
+            - "transcription": Transcrição literal do que o usuário falou.
+            - "overall_score": Nota inteira realista 0-100 baseada nas 4 dimensões.
+            - "cefr_level": Estritamente um de 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'.
+            - "fluency": Score 0-100, WPM estimado, ritmo ('Demasiado lento', 'Vacilante', 'Ritmo natural', 'Demasiado rápido'), cacoetes/filler words e crítica em espanhol.
+            - "pronunciation": Score 0-100, nível de clareza, palavras desafiadoras (palavra, IPA, dica em espanhol) e feedback fonético em espanhol.
+            - "grammar": Score 0-100, lista de erros (original, correção, regra em espanhol) e feedback geral em espanhol.
+            - "vocabulary": Score 0-100, sugestões (original_word, better_alternative em português, ipa, traduccion_es, example_sentence SEM colchetes, example_translation_es, explanation em espanhol).
+            - "puentes_lexicos": Lista de pontes para termos falados em espanhol ou [].
+            - "native_reformulation": Reformulação fluida e natural de como um brasileiro nativo expressaria a ideia do estudante.
+            - "tutor_feedback": Resumo construtivo em espanhol com pontos fortes, fraquezas principais e 2 próximos passos práticos.
+            """
+        else:
+            prompt_evaluacion = f"""
+            You are an official, objective, and rigorous English speaking examiner and speech evaluation specialist (similar to a certified IELTS/TOEFL Speaking Examiner).
+            Listen carefully to the student's audio recording.
+            Topic assigned: "{topic}".
+            Duration of recording: approximately {duracion_segundos:.1f} seconds.
+
+            CRITICAL EVALUATION GUIDELINES:
+            - BE COMPLETELY OBJECTIVE, IMPARTIAL, AND REALISTIC. Do NOT inflate scores out of politeness or false encouragement. True progress requires honest diagnostic feedback.
+            - If the student speaks broken English, makes frequent pauses, has poor pronunciation, or commits basic grammar errors, REFLECT THIS ACCURATELY in the scores (e.g., A1/A2 with scores in the 30-55 range).
+            - If they perform well with minor slips, evaluate at B1 or B2 (60-79). Only award 80+ (C1/C2) to genuinely fluent, articulate, and grammatically complex speech.
+
+            SPANISH CODE-SWITCHING & LEXICAL BRIDGES ("puentes_lexicos"):
+            - If the student used Spanish words or short phrases when stuck or missing an English word (e.g. "I went to the centro de acopio to give away some clothes"):
+              * DO NOT treat this as a humiliating or severe grammatical failure; it is a valid learning bridge.
+              * In "transcription", transcribe faithfully what they said (both the English parts and Spanish parts).
+              * In "puentes_lexicos", include an item for EVERY Spanish word/phrase used:
+                - "dicho_espanol": The exact Spanish word or phrase spoken (e.g. "centro de acopio").
+                - "equivalente_ingles": The most natural, idiomatic native English expression/collocation (e.g. "donation drop-off center" or "collection point").
+                - "ejemplo": A clean, natural example sentence in English demonstrating this equivalent in action (ESTRICTAMENTE PROHIBIDO corchetes [ ]).
+                - "explicacion": A concise, clear tip in Spanish explaining why this term fits and how to remember it.
+              * If the student spoke purely in English without using any Spanish words, set "puentes_lexicos" to an empty list [].
+
+            Evaluate across these four dimensions:
+            1. Pronunciation & Clarity (0-100): Phoneme accuracy, syllable stress, intonation, comprehensibility. If words were mispronounced or unintelligible, lower the score accordingly.
+            2. Fluency & Coherence (0-100): Hesitation, unnatural silences, rate of speech, and filler sounds ("uh", "um", "like", "you know").
+            3. Grammatical Accuracy (0-100): Tense consistency, preposition use, word order, subject-verb agreement. Catch real mistakes.
+            4. Vocabulary & Lexical Resource (0-100): Breadth of vocabulary, precision, avoidance of overused words, ability to paraphrase.
+
+            CRITICAL FORMATTING RULE FOR "grammar.errors":
+            Each element in "errors" MUST be a single, complete object containing all 3 fields together:
+            original, correction, and explanation.
+
+            CRITICAL CONTENT REQUIREMENTS:
+            - "transcription": Verbatim transcription of what the user said (English and any Spanish bridges used). Do not invent words.
+            - "overall_score": Realistic integer 0-100 reflecting the 4 dimensions.
+            - "cefr_level": Strictly one of 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'.
+            - "fluency": Score 0-100, estimated WPM, pace evaluation ('Demasiado lento', 'Vacilante', 'Ritmo natural', 'Demasiado rápido'), detected filler words (e.g. 'um', 'uh', 'like'), and objective critique in Spanish.
+            - "pronunciation": Score 0-100, clarity rating ('Deficiente', 'Necesita práctica', 'Aceptable', 'Buena', 'Excelente'), problematic words (word, IPA, actionable tip in Spanish), and phonetic feedback in Spanish.
+            - "grammar": Score 0-100, errors list (each containing original phrase, correction, and rule explanation in Spanish), and feedback in Spanish.
+            - "vocabulary": Score 0-100, suggestions list (original_word, better_alternative, ipa, traduccion_es, example_sentence WITHOUT square brackets [ ], example_translation_es, explanation in Spanish), and lexical feedback in Spanish.
+            - "puentes_lexicos": List of bridges for words/phrases spoken in Spanish (dicho_espanol, equivalente_ingles, ipa, ejemplo, ejemplo_espanol, explicacion), or empty list [] if user spoke only English.
+            - "native_reformulation": Natural, fluent English reformulation of the student's intended message.
+            - "tutor_feedback": Constructive summary in Spanish with strengths, main weaknesses, and 2 concrete next steps.
+            """
 
         configuracion = types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -248,26 +331,52 @@ async def evaluar_speaking(
         detalles = json.loads(respuesta_limpia)
 
         # Asegurar formato estándar y limpio en errores gramaticales
-        raw_errors = detalles.get("grammar", {}).get("errors", [])
-        if isinstance(raw_errors, list):
-            detalles["grammar"]["errors"] = [
-                {
-                    "original": str(e.get("original", "")).strip(),
-                    "correction": str(e.get("correction", "")).strip(),
-                    "explanation": str(e.get("explanation", "")).strip(),
-                }
-                for e in raw_errors
-                if isinstance(e, dict) and (e.get("original") or e.get("correction"))
-            ]
+        if "grammar" in detalles and isinstance(detalles["grammar"], dict):
+            raw_errors = detalles["grammar"].get("errors", [])
+            clean_errors = []
+            for item in raw_errors:
+                if isinstance(item, dict):
+                    orig = str(item.get("original", "")).strip()
+                    corr = str(item.get("correction", "")).strip()
+                    expl = str(item.get("explanation", "")).strip()
+                    if orig or corr or expl:
+                        clean_errors.append(
+                            {
+                                "original": orig,
+                                "correction": corr,
+                                "explanation": expl,
+                            }
+                        )
+            detalles["grammar"]["errors"] = clean_errors
 
+        # Limpiar cualquier corchete en ejemplos de vocabulario y puentes léxicos
+        if "vocabulary" in detalles and isinstance(detalles["vocabulary"], dict):
+            raw_sug = detalles["vocabulary"].get("suggestions", [])
+            for sug in raw_sug:
+                if isinstance(sug, dict) and "example_sentence" in sug:
+                    sug["example_sentence"] = (
+                        str(sug["example_sentence"])
+                        .replace("[", "")
+                        .replace("]", "")
+                        .strip()
+                    )
 
-        # Ajuste de WPM si es posible calcularlo
-        transcription = detalles.get("transcription", "").strip()
-        word_count = len(transcription.split())
-        if duracion_segundos > 3 and word_count > 0:
-            calc_wpm = int((word_count / duracion_segundos) * 60)
+        if "puentes_lexicos" in detalles and isinstance(detalles["puentes_lexicos"], list):
+            for puente in detalles["puentes_lexicos"]:
+                if isinstance(puente, dict) and "ejemplo" in puente:
+                    puente["ejemplo"] = (
+                        str(puente["ejemplo"])
+                        .replace("[", "")
+                        .replace("]", "")
+                        .strip()
+                    )
+
+        # Recalcular WPM de forma determinista si la duración es válida
+        transcription = str(detalles.get("transcription", "")).strip()
+        num_palabras = len(transcription.split()) if transcription else 0
+        if duracion_segundos > 3:
+            calc_wpm = int(round((num_palabras / duracion_segundos) * 60))
             if "fluency" in detalles and isinstance(detalles["fluency"], dict):
-                # Si Gemini no lo estimó o está muy lejos, usamos el cálculo exacto
                 if not detalles["fluency"].get("estimated_wpm"):
                     detalles["fluency"]["estimated_wpm"] = calc_wpm
 
@@ -277,8 +386,9 @@ async def evaluar_speaking(
         detalles["ruta_audio"] = ruta_relativa_audio
         detalles["duracion_segundos"] = round(duracion_segundos, 1)
         detalles["topic"] = topic
+        detalles["idioma"] = target_lang
 
-        # Guardamos el audio y la respuesta de gemini en la base de datos
+        # Guardamos en la base de datos con idioma
         nueva_evaluacion = EvaluacionSpeaking(
             user_id=user_id,
             fecha=datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -289,6 +399,7 @@ async def evaluar_speaking(
             nivel_cefr=cefr_level,
             transcripcion=transcription,
             detalles_json=json.dumps(detalles, ensure_ascii=False),
+            idioma=target_lang,
         )
         db.add(nueva_evaluacion)
         db.commit()
@@ -298,6 +409,7 @@ async def evaluar_speaking(
             "exito": True,
             "id": nueva_evaluacion.id,
             "evaluacion": nueva_evaluacion.to_dict(),
+            "idioma": target_lang,
         }
 
     except Exception as e:
@@ -311,13 +423,22 @@ async def evaluar_speaking(
 @router.get("/historial")
 def obtener_historial_speaking(
     user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
     db: Session = Depends(get_db),
 ):
-    """Retorna las evaluaciones anteriores de speaking del usuario."""
+    """Retorna las evaluaciones anteriores de speaking del usuario filtradas por idioma."""
     try:
+        cond_idioma = (
+            or_(EvaluacionSpeaking.idioma == "en", EvaluacionSpeaking.idioma.is_(None))
+            if idioma == "en"
+            else (EvaluacionSpeaking.idioma == idioma)
+        )
         stmt = (
             select(EvaluacionSpeaking)
-            .where(EvaluacionSpeaking.user_id == user_id)
+            .where(
+                EvaluacionSpeaking.user_id == user_id,
+                cond_idioma,
+            )
             .order_by(EvaluacionSpeaking.id.desc())
         )
         filas = db.scalars(stmt).all()
@@ -425,4 +546,3 @@ def registrar_anki_item(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error registrando tarjeta de Anki: {str(e)}",
         )
-

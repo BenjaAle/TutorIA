@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Loader2, ArrowUp, Layers, Volume2 } from "lucide-react";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "../context/LanguageContext";
 
 // Los mensajes tienen un rol y un texto
 interface Mensaje {
@@ -15,6 +16,7 @@ interface ChatPageProps {
 }
 
 export default function ChatPage({ selectedChatId }: ChatPageProps) {
+  const { language, langConfig } = useLanguage();
   const [prevChatId, setPrevChatId] = useState(selectedChatId);
 
   // Estados
@@ -55,7 +57,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
     const textContext = temp.textContent || temp.innerText || "";
 
     const utterance = new SpeechSynthesisUtterance(textContext);
-    utterance.lang = "en-US";
+    utterance.lang = langConfig.locale;
     window.speechSynthesis.speak(utterance);
   };
 
@@ -117,7 +119,10 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
           setMensajes([
             {
               rol: "bot",
-              texto: "¡Hello! Soy tu tutor de inglés. ¿De qué hablaremos hoy?",
+              texto:
+                language === "pt"
+                  ? "Olá! Sou seu tutor de português do Brasil. Sobre o que vamos conversar hoje?"
+                  : "¡Hello! Soy tu tutor de inglés. ¿De qué hablaremos hoy?",
             },
           ]);
         } else {
@@ -210,7 +215,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
 
     setCargandoAnki(true);
     try {
-      const res = await fetch("/proponer_cartas", {
+      const res = await fetch(`/proponer_cartas?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: selectedChatId }),
@@ -240,8 +245,9 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
           Selecciona o crea un chat para comenzar
         </h2>
         <p className="mt-2 text-sm max-w-sm">
-          Puedes crear un nuevo chat desde la barra lateral para practicar tu
-          inglés con TutorIA.
+          {language === "pt"
+            ? "Puedes crear un nuevo chat desde la barra lateral para practicar tu portugués con TutorIA."
+            : "Puedes crear un nuevo chat desde la barra lateral para practicar tu inglés con TutorIA."}
         </p>
       </div>
     );
@@ -251,8 +257,9 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
     <section className="flex flex-col min-w-0 flex-1 h-full max-h-screen bg-background md:rounded-l-3xl shadow-sm border md:border-l-border lg:overflow-hidden relative">
       <header className="flex items-center gap-3 border-b border-border pl-16 pr-4 py-3 md:px-8 md:py-4 bg-background z-10 w-full shrink-0 md:rounded-tl-3xl">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-serif text-lg font-semibold md:text-xl">
-            Tutor IA
+          <h2 className="truncate font-serif text-lg font-semibold md:text-xl flex items-center gap-2">
+            <span>{langConfig.tutorTitle}</span>
+            <span className="text-sm">{langConfig.flag}</span>
           </h2>
           <p className="text-xs text-muted-foreground">
             Conversación con IA · {mensajes.length} mensajes
@@ -348,7 +355,11 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
             value={inputTexto}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Escribe en inglés o pregunta una duda..."
+            placeholder={
+              language === "pt"
+                ? "Escreva em português ou pergunte uma dúvida..."
+                : "Escribe en inglés o pregunta una duda..."
+            }
             className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-3 py-2 text-[15px] outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed"
             disabled={cargandoHistorial || isEscribiendo}
           />

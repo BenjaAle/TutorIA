@@ -151,6 +151,35 @@ def iniciar_bd():
                  fecha TEXT)"""
     )
 
+    # ==============================================================
+    # Agregar columna idioma para soporte multilingüe (Inglés y Portugués)
+    # ==============================================================
+    for tabla in [
+        "chats",
+        "historias",
+        "oraciones_cloze",
+        "vocabulario_anki",
+        "evaluaciones_speaking",
+        "frases_shadowing",
+    ]:
+        try:
+            c.execute(f"ALTER TABLE {tabla} ADD COLUMN idioma TEXT DEFAULT 'en'")
+        except sqlite3.OperationalError:
+            pass
+
+    for tabla in [
+        "chats",
+        "historias",
+        "oraciones_cloze",
+        "vocabulario_anki",
+        "evaluaciones_speaking",
+        "frases_shadowing",
+    ]:
+        try:
+            c.execute(f"UPDATE {tabla} SET idioma = 'en' WHERE idioma IS NULL")
+        except sqlite3.OperationalError:
+            pass
+
     # Tabla para registrar frases de historias o cloze descartadas por el usuario en Shadowing
     c.execute(
         """CREATE TABLE IF NOT EXISTS shadowing_descartados (

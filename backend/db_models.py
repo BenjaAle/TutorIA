@@ -15,6 +15,7 @@ class OracionCloze(Base):
     origen: Mapped[str] = mapped_column(String, nullable=False, default="anki")
     palabra_oculta: Mapped[str] = mapped_column(String, nullable=False, default="")
     mejor_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    idioma: Mapped[str] = mapped_column(String, nullable=False, default="en", index=True)
 
     def to_dict(self) -> dict:
         """Serializa el modelo a un diccionario compatible con las respuestas JSON esperadas por el frontend."""
@@ -27,6 +28,7 @@ class OracionCloze(Base):
             "origen": self.origen,
             "palabra_oculta": self.palabra_oculta,
             "mejor_score": self.mejor_score,
+            "idioma": self.idioma,
         }
 
 
@@ -43,6 +45,7 @@ class EvaluacionSpeaking(Base):
     nivel_cefr: Mapped[str] = mapped_column(String, nullable=False, default="")
     transcripcion: Mapped[str] = mapped_column(Text, nullable=False, default="")
     detalles_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    idioma: Mapped[str] = mapped_column(String, nullable=False, default="en", index=True)
 
     def to_dict(self) -> dict:
         try:
@@ -101,6 +104,7 @@ class FraseShadowingDB(Base):
     nivel: Mapped[str] = mapped_column(String, nullable=False, default="B1")
     mejor_score: Mapped[int] = mapped_column(Integer, nullable=True)
     fecha: Mapped[str] = mapped_column(String, nullable=True)
+    idioma: Mapped[str] = mapped_column(String, nullable=False, default="en", index=True)
 
     def to_dict(self) -> dict:
         return {
@@ -116,6 +120,7 @@ class FraseShadowingDB(Base):
             "origen": "Generado con IA",
             "contexto": f"{self.categoria} • {self.nivel}",
             "fecha": self.fecha,
+            "idioma": self.idioma,
         }
 
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import {
   Volume2,
   Mic,
@@ -87,6 +88,7 @@ export default function ShadowingCard({
   eliminarTooltip,
   onScoreActualizado,
 }: ShadowingCardProps) {
+  const { language } = useLanguage();
   // Estado de Audio Modelo
   const [modelAudioUrl, setModelAudioUrl] = useState<string>(frase.audio || "");
   const [isPlayingModel, setIsPlayingModel] = useState(false);
@@ -152,7 +154,7 @@ export default function ShadowingCard({
   const sintetizarAudio = async (texto: string) => {
     setLoadingAudio(true);
     try {
-      const res = await fetch("/api/speaking/shadowing/sintetizar_frase", {
+      const res = await fetch(`/api/speaking/shadowing/sintetizar_frase?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ texto }),
@@ -318,8 +320,9 @@ export default function ShadowingCard({
       formData.append("frase_objetivo", frase.en);
       formData.append("ipa_objetivo", frase.ipa || "");
       formData.append("item_id", String(frase.id || ""));
+      formData.append("idioma", language);
 
-      const res = await fetch("/api/speaking/shadowing/evaluar", {
+      const res = await fetch(`/api/speaking/shadowing/evaluar?idioma=${language}`, {
         method: "POST",
         body: formData,
       });

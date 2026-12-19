@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type CartaAnki, NIVELES_CEFR } from "./types";
+import { useLanguage } from "../../context/LanguageContext";
 
 export interface AnkiCardPreviewProps {
   card?: CartaAnki;
@@ -22,6 +23,7 @@ export default function AnkiCardPreview({
   onPrev,
   onNext,
 }: AnkiCardPreviewProps) {
+  const { langConfig } = useLanguage();
   const cefr =
     NIVELES_CEFR.find((n) => n.id === (card?.nivel_cefr || "B1")) ||
     NIVELES_CEFR[2];
@@ -131,7 +133,7 @@ export default function AnkiCardPreview({
             Categoría: {card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}
           </span>
           <span>
-            Mazo: ingles_IA::{card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}
+            Mazo: {langConfig.deckName}::{card?.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario")}
           </span>
         </div>
       </div>

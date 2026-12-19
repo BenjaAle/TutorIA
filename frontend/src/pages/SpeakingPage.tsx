@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import ShadowingCard, { type FraseShadowing } from "../components/ShadowingCard";
 import KindleSelection from "../components/KindleSelection";
+import { useLanguage } from "../context/LanguageContext";
 
 interface VocabularioSugerido {
   en: string;
@@ -124,6 +125,7 @@ const CATEGORIAS_SHADOWING = [
 const NIVELES_SHADOWING = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 export default function SpeakingPage() {
+  const { language } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabType>("practica");
 
   // Shadowing
@@ -214,16 +216,19 @@ export default function SpeakingPage() {
     }
   };
 
-  // Cargar temas iniciales y sincronizar tarjetas añadidas de Anki desde la BD
+  // Cargar temas iniciales y sincronizar tarjetas añadidas de Anki desde la BD al montar o cambiar de idioma
   useEffect(() => {
     cargarTemas();
     cargarAnkiItems();
     cargarVocabulario();
-  }, []);
+    if (activeTab === "historial") {
+      cargarHistorial();
+    }
+  }, [language]);
 
   const cargarVocabulario = async () => {
     try {
-      const res = await fetch("/api/vocabulario");
+      const res = await fetch(`/api/vocabulario?idioma=${language}`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -272,7 +277,7 @@ export default function SpeakingPage() {
 
   const cargarTemas = async () => {
     try {
-      const res = await fetch("/api/speaking/temas");
+      const res = await fetch(`/api/speaking/temas?idioma=${language}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       const data = await res.json();
       if (data.temas && data.temas.length > 0) {
@@ -294,7 +299,7 @@ export default function SpeakingPage() {
   const cargarHistorial = async () => {
     setLoadingHistorial(true);
     try {
-      const res = await fetch("/api/speaking/historial");
+      const res = await fetch(`/api/speaking/historial?idioma=${language}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       const data = await res.json();
       setHistorial(data.historial || []);
@@ -314,12 +319,12 @@ export default function SpeakingPage() {
         cargarFrasesShadowingIA();
       }
     }
-  }, [activeTab, shadowingSource]);
+  }, [activeTab, shadowingSource, language]);
 
   const cargarFrasesShadowingEstudiadas = async () => {
     setLoadingShadowing(true);
     try {
-      const res = await fetch("/api/speaking/shadowing/frases_estudiadas");
+      const res = await fetch(`/api/speaking/shadowing/frases_estudiadas?idioma=${language}`);
       if (!res.ok) throw new Error("Error cargando frases");
       const data = await res.json();
       setFrasesShadowing(data.frases || []);
@@ -335,7 +340,7 @@ export default function SpeakingPage() {
   const cargarFrasesShadowingIA = async () => {
     setLoadingShadowing(true);
     try {
-      const res = await fetch("/api/speaking/shadowing/frases_ia");
+      const res = await fetch(`/api/speaking/shadowing/frases_ia?idioma=${language}`);
       if (!res.ok) throw new Error("Error cargando frases de IA");
       const data = await res.json();
       setFrasesShadowing(data.frases || []);
@@ -350,7 +355,7 @@ export default function SpeakingPage() {
   const generarFrasesShadowingConIA = async () => {
     setGenerandoShadowingIA(true);
     try {
-      const res = await fetch("/api/speaking/shadowing/generar_frases", {
+      const res = await fetch(`/api/speaking/shadowing/generar_frases?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -456,7 +461,7 @@ export default function SpeakingPage() {
   const generarTemaConIA = async () => {
     setGenerandoTema(true);
     try {
-      const res = await fetch("/api/speaking/generar_tema", {
+      const res = await fetch(`/api/speaking/generar_tema?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -482,7 +487,7 @@ export default function SpeakingPage() {
     if (!customTopic.trim() || cargandoVocabulario) return;
     setCargandoVocabulario(true);
     try {
-      const res = await fetch("/api/speaking/sugerir_vocabulario", {
+      const res = await fetch(`/api/speaking/sugerir_vocabulario?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -714,8 +719,9 @@ export default function SpeakingPage() {
       formData.append("audio", recordedAudioBlob, "recording.webm");
       formData.append("topic", topicText);
       formData.append("duracion_segundos", String(recordingSeconds));
+      formData.append("idioma", language);
 
-      const res = await fetch("/api/speaking/evaluar", {
+      const res = await fetch(`/api/speaking/evaluar?idioma=${language}`, {
         method: "POST",
         body: formData,
       });
@@ -926,7 +932,7 @@ export default function SpeakingPage() {
     setGenerandoCartaAnki(true);
     setPalabraSeleccionadaPendiente(palabra);
     try {
-      const res = await fetch("/proponer_carta_unica", {
+      const res = await fetch(`/proponer_carta_unica?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

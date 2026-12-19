@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 class EjemploCarta(BaseModel):
     en: str = Field(
-        description="Oración de ejemplo en inglés limpia y natural. PROHIBIDO usar corchetes [ ] o guiones bajos"
+        description="Oración de ejemplo en el idioma objetivo (inglés o portugués de Brasil), limpia y natural. PROHIBIDO usar corchetes [ ] o guiones bajos"
     )
     es: str = Field(description="Traducción natural al español de la oración")
     palabra_oculta: str = Field(
@@ -16,7 +16,7 @@ class EjemploCarta(BaseModel):
 
 class OracionClozePropuesta(BaseModel):
     ingles: str = Field(
-        description="Oración completa en inglés, limpia y natural. PROHIBIDO usar corchetes [ ] o guiones bajos"
+        description="Oración completa en el idioma objetivo (inglés o portugués de Brasil), limpia y natural. PROHIBIDO usar corchetes [ ] o guiones bajos"
     )
     espanol: str = Field(
         description="Traducción natural al español de la oración"
