@@ -8,7 +8,13 @@ from google.genai import types
 from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 
-from config import GEMINI_MODEL, client, get_current_user
+from config import (
+    GEMINI_MODEL,
+    client,
+    get_current_user,
+    subir_bytes_audio_cloudinary,
+    eliminar_audio_cloudinary,
+)
 from languages import get_current_language
 from database import get_db
 from db_models import (
@@ -212,12 +218,20 @@ async def evaluar_speaking(
         elif "mp3" in content_type or "mpeg" in content_type:
             ext = "mp3"
 
-        nombre_archivo = f"{uuid.uuid4().hex}.{ext}"
-        ruta_archivo = os.path.join(SPEAKING_AUDIO_DIR, nombre_archivo)
-        with open(ruta_archivo, "wb") as f:
-            f.write(audio_bytes)
-
-        ruta_relativa_audio = f"/static/audios/speaking/{nombre_archivo}"
+        audio_id = uuid.uuid4().hex
+        ruta_relativa_audio = await subir_bytes_audio_cloudinary(
+            audio_bytes=audio_bytes,
+            ext=ext,
+            folder="tutoria/speaking",
+            public_id=f"speaking_{audio_id}",
+        )
+        # Fallback local solo si fallara la subida a la nube
+        if not ruta_relativa_audio:
+            nombre_archivo = f"{audio_id}.{ext}"
+            ruta_archivo = os.path.join(SPEAKING_AUDIO_DIR, nombre_archivo)
+            with open(ruta_archivo, "wb") as f:
+                f.write(audio_bytes)
+            ruta_relativa_audio = f"/static/audios/speaking/{nombre_archivo}"
 
         # Audio listo para gemini
         part_audio = types.Part.from_bytes(data=audio_bytes, mime_type=content_type)
@@ -469,14 +483,17 @@ def eliminar_evaluacion_speaking(
                 detail="Evaluación no encontrada",
             )
 
-        # Borrar audio del disco si existe
+        # Borrar audio en Cloudinary o del disco local heredado si existe
         if evaluacion.ruta_audio:
-            ruta_local = evaluacion.ruta_audio.lstrip("/").replace("/", os.sep)
-            if os.path.exists(ruta_local):
-                try:
-                    os.remove(ruta_local)
-                except Exception:
-                    pass
+            if "res.cloudinary.com" in evaluacion.ruta_audio:
+                eliminar_audio_cloudinary(evaluacion.ruta_audio)
+            else:
+                ruta_local = evaluacion.ruta_audio.lstrip("/").replace("/", os.sep)
+                if os.path.exists(ruta_local):
+                    try:
+                        os.remove(ruta_local)
+                    except Exception:
+                        pass
 
         db.delete(evaluacion)
         db.commit()

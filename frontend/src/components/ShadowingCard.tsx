@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useLanguage } from "../context/LanguageContext";
+import { resolveBackendUrl } from "../lib/api";
 import {
   Volume2,
   Mic,
@@ -146,7 +147,7 @@ export default function ShadowingCard({
     if (!frase.audio) {
       sintetizarAudio(frase.en);
     } else {
-      setModelAudioUrl(frase.audio);
+      setModelAudioUrl(resolveBackendUrl(frase.audio));
     }
   }, [frase.id, frase.en, frase.audio]);
 
@@ -161,7 +162,7 @@ export default function ShadowingCard({
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.audio) setModelAudioUrl(data.audio);
+        if (data.audio) setModelAudioUrl(resolveBackendUrl(data.audio));
       }
     } catch (e) {
       console.error("Error sintetizando audio para shadowing:", e);

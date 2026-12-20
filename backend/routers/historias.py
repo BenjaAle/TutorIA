@@ -5,14 +5,24 @@ from models import (
 )
 # pyrefly: ignore [missing-import]
 from fastapi import APIRouter, Depends, HTTPException
-from config import generar_audio, get_current_user, client, GEMINI_MODEL
+from config import (
+    generar_y_subir_audio_cloudinary,
+    eliminar_audio_cloudinary,
+    eliminar_carpeta_cloudinary,
+    get_current_user,
+    client,
+    GEMINI_MODEL,
+)
 from languages import get_current_language
+from database import get_db
+from db_models import Historia, LineaHistoria
 # pyrefly: ignore [missing-import]
 from google.genai import types
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session
 import json
 import os
 import asyncio
-import sqlite3
 
 
 router = APIRouter()
@@ -23,6 +33,7 @@ async def generar_historia(
     req: NuevaHistoria,
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
     if idioma == "pt":
         instrucciones_maestras = f"""
@@ -112,48 +123,54 @@ async def generar_historia(
             return {"error": "Las oraciones generadas estaban vacías."}
 
         # 3. Guardar la historia principal en la BDD para obtener su ID
-        conn = sqlite3.connect("tutor.db")
-        c = conn.cursor()
-        c.execute(
-            "INSERT INTO historias (titulo, tematica, user_id, idioma) VALUES (?, ?, ?, ?)",
-            (titulo, req.tematica, user_id, idioma),
+        nueva_historia = Historia(
+            titulo=titulo,
+            tematica=req.tematica,
+            user_id=user_id,
+            idioma=idioma,
+            fijada=False,
         )
-        historia_id = c.lastrowid
+        db.add(nueva_historia)
+        db.commit()
+        db.refresh(nueva_historia)
+        historia_id = nueva_historia.id
 
-        # Crear una subcarpeta específica para esta historia
-        carpeta_historia = f"static/audios/historia_{historia_id}"
-        os.makedirs(carpeta_historia, exist_ok=True)
+        # 4. Generar audios con Edge-TTS y subirlos concurrentemente a Cloudinary
+        carpeta_cloudinary = f"tutoria/historias/historia_{historia_id}"
+        tareas_audio = [
+            generar_y_subir_audio_cloudinary(
+                linea["en"],
+                folder=carpeta_cloudinary,
+                public_id=f"linea_{i}",
+                idioma=idioma,
+            )
+            for i, linea in enumerate(lineas)
+        ]
 
-        # 4. Generar audios de forma concurrente usando la voz del idioma correspondiente
-        tareas_audio = []
-        rutas_audios = []
-
-        for i, linea in enumerate(lineas):
-            texto_en = linea["en"]
-            ruta_audio = f"{carpeta_historia}/linea_{i}.mp3"
-            rutas_audios.append(ruta_audio)
-            tareas_audio.append(generar_audio(texto_en, ruta_audio, idioma=idioma))
-
-        # Ejecutar todos los audios concurrentemente con tolerancia a fallos
-        if tareas_audio:
+        # Ejecutar todas las subidas concurrentemente con tolerancia a fallos
+        resultados_audio = (
             await asyncio.gather(*tareas_audio, return_exceptions=True)
+            if tareas_audio
+            else []
+        )
+        rutas_audios = [
+            res if isinstance(res, str) else "" for res in resultados_audio
+        ]
 
-        # 5. Guardar las líneas y sus rutas de audio en la BDD
+        # 5. Guardar las líneas y sus URLs de audio (Cloudinary) en la BDD
         for i, linea in enumerate(lineas):
-            c.execute(
-                "INSERT INTO lineas_historia (historia_id, orden, oracion_en, oracion_es, ruta_audio, oracion_ipa) VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    historia_id,
-                    i,
-                    linea["en"],
-                    linea["es"],
-                    rutas_audios[i],
-                    linea["ipa"],
-                ),
+            db.add(
+                LineaHistoria(
+                    historia_id=historia_id,
+                    orden=i,
+                    oracion_en=linea["en"],
+                    oracion_es=linea["es"],
+                    ruta_audio=rutas_audios[i],
+                    oracion_ipa=linea["ipa"],
+                )
             )
 
-        conn.commit()
-        conn.close()
+        db.commit()
 
         return {
             "mensaje": "Historia generada y audios creados con éxito.",
@@ -163,68 +180,97 @@ async def generar_historia(
         }
 
     except Exception as e:
+        db.rollback()
         return {"error": f"Error al generar la historia: {str(e)}"}
 
 
 # 2. Obtiene las líneas y audios de una historia específica
 @router.get("/api/historias/{historia_id}")
 def obtener_detalles_historia(
-    historia_id: int, user_id: str = Depends(get_current_user)
+    historia_id: int,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-
-    c.execute(
-        "SELECT id FROM historias WHERE id = ? AND user_id = ?", (historia_id, user_id)
+    historia = db.scalar(
+        select(Historia).where(
+            Historia.id == historia_id, Historia.user_id == user_id
+        )
     )
-    if not c.fetchone():
-        conn.close()
+    if not historia:
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
-    c.execute(
-        "SELECT id, orden, oracion_en, oracion_es, ruta_audio, oracion_ipa, mejor_score FROM lineas_historia WHERE historia_id = ? ORDER BY orden ASC",
-        (historia_id,),
-    )
-    # Agregar el "/" al inicio de la ruta del audio para que el HTML lo encuentre bien
+    filas = db.scalars(
+        select(LineaHistoria)
+        .where(LineaHistoria.historia_id == historia_id)
+        .order_by(LineaHistoria.orden.asc())
+    ).all()
+
+    # Normalizar ruta de audio: URLs remotas (Cloudinary) se devuelven tal cual; rutas locales antiguas llevan "/"
+    def _normalizar_url_audio(ruta: str | None) -> str:
+        r = str(ruta or "").strip()
+        if not r:
+            return ""
+        if r.startswith(("http://", "https://", "/")):
+            return r
+        return f"/{r}"
+
     lineas = [
         {
-            "id": row[0],
-            "orden": row[1],
-            "en": row[2],
-            "es": row[3],
-            "audio": f"/{row[4]}",
-            "ipa": row[5],
-            "mejor_score": row[6],
+            "id": row.id,
+            "orden": row.orden,
+            "en": row.oracion_en,
+            "es": row.oracion_es,
+            "audio": _normalizar_url_audio(row.ruta_audio),
+            "ipa": row.oracion_ipa,
+            "mejor_score": row.mejor_score,
         }
-        for row in c.fetchall()
+        for row in filas
     ]
-    conn.close()
     return {"lineas": lineas}
 
 
 # ELIMINAR HISTORIA
 @router.delete("/api/historias/{historia_id}")
-def eliminar_historia(historia_id: int, user_id: str = Depends(get_current_user)):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-
-    c.execute(
-        "SELECT id FROM historias WHERE id = ? AND user_id = ?", (historia_id, user_id)
+def eliminar_historia(
+    historia_id: int,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    historia = db.scalar(
+        select(Historia).where(
+            Historia.id == historia_id, Historia.user_id == user_id
+        )
     )
-    if not c.fetchone():
-        conn.close()
+    if not historia:
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
     # Recuperar rutas de audio antes de borrar las filas
-    c.execute(
-        "SELECT ruta_audio FROM lineas_historia WHERE historia_id = ?",
-        (historia_id,),
-    )
-    rutas_audio = [row[0] for row in c.fetchall() if row[0]]
+    rutas_audio = [
+        r
+        for r in db.scalars(
+            select(LineaHistoria.ruta_audio).where(
+                LineaHistoria.historia_id == historia_id
+            )
+        ).all()
+        if r
+    ]
 
-    # Borrar los archivos mp3 asociados
+    # Borrar los audios asociados (Cloudinary o archivos locales heredados)
+    tiene_cloudinary = any(
+        "res.cloudinary.com" in str(r) for r in rutas_audio
+    )
+    if tiene_cloudinary:
+        eliminar_carpeta_cloudinary(f"tutoria/historias/historia_{historia_id}")
+
     for ruta_audio in rutas_audio:
-        ruta_normalizada = ruta_audio.replace("\\", "/")
+        if str(ruta_audio).startswith(("http://", "https://")):
+            if (
+                "res.cloudinary.com" in str(ruta_audio)
+                and f"historia_{historia_id}/" not in str(ruta_audio)
+            ):
+                eliminar_audio_cloudinary(str(ruta_audio))
+            continue
+        ruta_normalizada = str(ruta_audio).replace("\\", "/")
         if os.path.exists(ruta_normalizada):
             try:
                 os.remove(ruta_normalizada)
@@ -239,14 +285,12 @@ def eliminar_historia(historia_id: int, user_id: str = Depends(get_current_user)
         except OSError:
             pass
 
-    # Borrar primero las líneas y audios asociados a la historia
-    c.execute("DELETE FROM lineas_historia WHERE historia_id = ?", (historia_id,))
-
-    # Luego borrar la historia principal
-    c.execute("DELETE FROM historias WHERE id = ?", (historia_id,))
-
-    conn.commit()
-    conn.close()
+    # Borrar primero las líneas y luego la historia principal
+    db.execute(
+        delete(LineaHistoria).where(LineaHistoria.historia_id == historia_id)
+    )
+    db.delete(historia)
+    db.commit()
 
     return {"mensaje": "Historia eliminada correctamente"}
 
@@ -256,46 +300,63 @@ def eliminar_historia(historia_id: int, user_id: str = Depends(get_current_user)
 def obtener_lista_historias(
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute(
-        "SELECT id, titulo, COALESCE(fijada, 0), COALESCE(idioma, 'en') FROM historias WHERE user_id = ? AND (idioma = ? OR (idioma IS NULL AND ? = 'en')) ORDER BY COALESCE(fijada, 0) DESC, id DESC",
-        (user_id, idioma, idioma),
+    cond_idioma = (
+        or_(Historia.idioma == "en", Historia.idioma.is_(None))
+        if idioma == "en"
+        else (Historia.idioma == idioma)
     )
-    historias = [
-        {"id": row[0], "titulo": row[1], "fijada": bool(row[2]), "idioma": row[3]}
-        for row in c.fetchall()
+    filas = db.scalars(
+        select(Historia).where(Historia.user_id == user_id, cond_idioma)
+    ).all()
+    # Ordenar en Python para compatibilidad 100% uniforme con fijada BOOLEAN/INT/NULL entre SQLite y Postgres
+    filas_ordenadas = sorted(
+        filas, key=lambda h: (bool(h.fijada), h.id), reverse=True
+    )
+    return [
+        {
+            "id": h.id,
+            "titulo": h.titulo,
+            "fijada": bool(h.fijada),
+            "idioma": h.idioma or "en",
+        }
+        for h in filas_ordenadas
     ]
-    conn.close()
-    return historias
 
 
 # 3a. Renombrar una historia existente
 @router.put("/api/historias/{historia_id}")
 def renombrar_historia(
-    historia_id: int, req: RenombrarRequest, user_id: str = Depends(get_current_user)
+    historia_id: int,
+    req: RenombrarRequest,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute(
-        "UPDATE historias SET titulo = ? WHERE id = ? AND user_id = ?",
-        (req.titulo, historia_id, user_id),
+    historia = db.scalar(
+        select(Historia).where(
+            Historia.id == historia_id, Historia.user_id == user_id
+        )
     )
-    conn.commit()
-    conn.close()
+    if historia:
+        historia.titulo = req.titulo
+        db.commit()
     return {"mensaje": "Historia renombrada exitosamente"}
 
 
 # 3b. Fijar / Desfijar una historia
 @router.put("/api/historias/{historia_id}/fijar")
-def fijar_historia(historia_id: int, user_id: str = Depends(get_current_user)):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute(
-        "UPDATE historias SET fijada = NOT COALESCE(fijada, 0) WHERE id = ? AND user_id = ?",
-        (historia_id, user_id),
+def fijar_historia(
+    historia_id: int,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    historia = db.scalar(
+        select(Historia).where(
+            Historia.id == historia_id, Historia.user_id == user_id
+        )
     )
-    conn.commit()
-    conn.close()
+    if historia:
+        historia.fijada = not bool(historia.fijada)
+        db.commit()
     return {"mensaje": "Estado de fijado actualizado"}

@@ -2,19 +2,26 @@ import asyncio
 import hashlib
 import json
 import os
-import sqlite3
 import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from google.genai import types
-from sqlalchemy import delete, select, or_
+from sqlalchemy import delete, func, select, or_
 from sqlalchemy.orm import Session
 
-from config import GEMINI_MODEL, client, generar_audio, get_current_user
+from config import (
+    GEMINI_MODEL,
+    client,
+    generar_y_subir_audio_cloudinary,
+    eliminar_audio_cloudinary,
+    get_current_user,
+)
 from languages import get_current_language
 from database import get_db
 from db_models import (
+    Historia,
+    LineaHistoria,
     OracionCloze,
     FraseShadowingDB,
     ShadowingDescartado,
@@ -61,26 +68,9 @@ async def evaluar_shadowing(
                 detail="El audio grabado es demasiado corto o está vacío.",
             )
 
-        # Detectar extensión
+        # Preparar multimodal part en memoria (el frontend reproduce el audio del usuario desde su Blob local)
         content_type = audio.content_type or "audio/webm"
-        ext = "webm"
-        if "mp4" in content_type:
-            ext = "mp4"
-        elif "wav" in content_type:
-            ext = "wav"
-        elif "ogg" in content_type:
-            ext = "ogg"
-        elif "mp3" in content_type or "mpeg" in content_type:
-            ext = "mp3"
-
-        nombre_archivo = f"user_{uuid.uuid4().hex}.{ext}"
-        ruta_archivo = os.path.join(SHADOWING_AUDIO_DIR, nombre_archivo)
-        with open(ruta_archivo, "wb") as f:
-            f.write(audio_bytes)
-
-        ruta_relativa_audio = f"/static/audios/shadowing/{nombre_archivo}"
-
-        # Preparar multimodal part
+        ruta_relativa_audio = ""
         part_audio = types.Part.from_bytes(data=audio_bytes, mime_type=content_type)
 
         if idioma == "pt":
@@ -188,25 +178,15 @@ async def evaluar_shadowing(
             # 1. Si el item_id identifica una línea de historia (ej. "hist_123")
             if item_id.startswith("hist_"):
                 linea_id = int(item_id.split("_")[1])
-                conn = sqlite3.connect("tutor.db")
-                c = conn.cursor()
-                c.execute(
-                    "SELECT mejor_score FROM lineas_historia WHERE id = ?",
-                    (linea_id,),
-                )
-                row = c.fetchone()
-                if row:
-                    prev = row[0]
+                linea_db = db.get(LineaHistoria, linea_id)
+                if linea_db:
+                    prev = linea_db.mejor_score
                     if prev is None or score_val > prev:
-                        c.execute(
-                            "UPDATE lineas_historia SET mejor_score = ? WHERE id = ?",
-                            (score_val, linea_id),
-                        )
-                        conn.commit()
+                        linea_db.mejor_score = score_val
+                        db.commit()
                         mejor_score_registrado = score_val
                     else:
                         mejor_score_registrado = prev
-                conn.close()
 
             # 2. Si el item_id identifica una carta cloze (ej. "cloze_45")
             elif item_id.startswith("cloze_"):
@@ -243,32 +223,27 @@ async def evaluar_shadowing(
                         mejor_score_registrado = frase_db.mejor_score
                 else:
                     # Fallback: intentar ver si coincide con alguna línea de historia del usuario por texto
-                    conn = sqlite3.connect("tutor.db")
-                    c = conn.cursor()
-                    c.execute(
-                        """
-                        SELECT lh.id, lh.mejor_score
-                        FROM lineas_historia lh
-                        JOIN historias h ON lh.historia_id = h.id
-                        WHERE (h.user_id = ? OR h.user_id = 'migrado')
-                          AND TRIM(LOWER(lh.oracion_en)) = TRIM(LOWER(?))
-                        LIMIT 1
-                        """,
-                        (user_id, frase_limpia),
+                    linea_match = db.scalar(
+                        select(LineaHistoria)
+                        .join(Historia, LineaHistoria.historia_id == Historia.id)
+                        .where(
+                            or_(
+                                Historia.user_id == user_id,
+                                Historia.user_id == "migrado",
+                            ),
+                            func.trim(func.lower(LineaHistoria.oracion_en))
+                            == frase_limpia.strip().lower(),
+                        )
+                        .limit(1)
                     )
-                    row = c.fetchone()
-                    if row:
-                        lh_id, prev = row
+                    if linea_match:
+                        prev = linea_match.mejor_score
                         if prev is None or score_val > prev:
-                            c.execute(
-                                "UPDATE lineas_historia SET mejor_score = ? WHERE id = ?",
-                                (score_val, lh_id),
-                            )
-                            conn.commit()
+                            linea_match.mejor_score = score_val
+                            db.commit()
                             mejor_score_registrado = score_val
                         else:
                             mejor_score_registrado = prev
-                    conn.close()
 
             detalles["mejor_score"] = mejor_score_registrado
         except Exception:
@@ -305,39 +280,51 @@ def obtener_frases_estudiadas(
 
         frases = []
 
-        # 1. Frases de historias del usuario filtradas por idioma
-        conn = sqlite3.connect("tutor.db")
-        c = conn.cursor()
-        c.execute(
-            """
-            SELECT lh.id, lh.oracion_en, lh.oracion_es, lh.oracion_ipa, lh.ruta_audio, h.titulo, lh.mejor_score
-            FROM lineas_historia lh
-            JOIN historias h ON lh.historia_id = h.id
-            WHERE (h.user_id = ? OR h.user_id = 'migrado')
-              AND (h.idioma = ? OR (h.idioma IS NULL AND ? = 'en'))
-              AND lh.ruta_audio IS NOT NULL
-              AND lh.ruta_audio != ''
-              AND ('hist_' || lh.id) NOT IN (
-                  SELECT item_id FROM shadowing_descartados WHERE user_id = ?
-              )
-            ORDER BY RANDOM()
-            LIMIT 50
-            """,
-            (user_id, idioma, idioma, user_id),
+        # 1. Frases de historias del usuario filtradas por idioma (SQLAlchemy, compatible SQLite y PostgreSQL)
+        cond_idioma_hist = (
+            or_(Historia.idioma == "en", Historia.idioma.is_(None))
+            if idioma == "en"
+            else (Historia.idioma == idioma)
         )
-        filas = c.fetchall()
-        conn.close()
+        stmt_hist = (
+            select(
+                LineaHistoria.id,
+                LineaHistoria.oracion_en,
+                LineaHistoria.oracion_es,
+                LineaHistoria.oracion_ipa,
+                LineaHistoria.ruta_audio,
+                Historia.titulo,
+                LineaHistoria.mejor_score,
+            )
+            .join(Historia, LineaHistoria.historia_id == Historia.id)
+            .where(
+                or_(Historia.user_id == user_id, Historia.user_id == "migrado"),
+                cond_idioma_hist,
+                LineaHistoria.ruta_audio.is_not(None),
+                LineaHistoria.ruta_audio != "",
+            )
+            .order_by(func.random())
+            .limit(80)
+        )
+        filas = db.execute(stmt_hist).all()
 
         for f in filas:
             item_id = f"hist_{f[0]}"
+            if item_id in descartados:
+                continue
+            if len(frases) >= 50:
+                break
 
             ruta_audio = str(f[4] or "").strip()
-            if ruta_audio and not ruta_audio.startswith("/"):
+            es_remoto = ruta_audio.startswith(("http://", "https://"))
+            if not es_remoto and ruta_audio and not ruta_audio.startswith("/"):
                 ruta_audio = f"/{ruta_audio}"
 
-            # Validar que el archivo físico exista para no mostrar audios rotos
-            ruta_fisica = ruta_audio.lstrip("/").replace("/", os.sep)
-            if os.path.exists(ruta_fisica):
+            # Validar que el archivo físico exista si es local, o aceptar directamente si es URL remota (Cloudinary)
+            audio_valido = es_remoto or os.path.exists(
+                ruta_audio.lstrip("/").replace("/", os.sep)
+            )
+            if audio_valido:
                 frases.append(
                     {
                         "id": item_id,
@@ -545,21 +532,26 @@ async def generar_frases_shadowing(
                 .strip()
             )
 
-        # Generar audios con Edge-TTS concurrentemente
-        tareas_audio = []
-        rutas_relativas = []
+        # Generar audios con Edge-TTS y subirlos concurrentemente a Cloudinary
         sesion_id = uuid.uuid4().hex[:8]
+        tareas_audio = [
+            generar_y_subir_audio_cloudinary(
+                item.get("en", "").strip(),
+                folder="tutoria/shadowing/ia",
+                public_id=f"shadow_ia_{sesion_id}_{idx}",
+                idioma=idioma,
+            )
+            for idx, item in enumerate(frases_data)
+        ]
 
-        for idx, item in enumerate(frases_data):
-            texto_en = item.get("en", "").strip()
-            archivo_audio = f"shadow_ia_{sesion_id}_{idx}.mp3"
-            ruta_fisica = os.path.join(SHADOWING_AUDIO_DIR, archivo_audio)
-            ruta_rel = f"/static/audios/shadowing/{archivo_audio}"
-            rutas_relativas.append(ruta_rel)
-            tareas_audio.append(generar_audio(texto_en, ruta_fisica, idioma=idioma))
-
-        if tareas_audio:
+        resultados_audio = (
             await asyncio.gather(*tareas_audio, return_exceptions=True)
+            if tareas_audio
+            else []
+        )
+        rutas_relativas = [
+            res if isinstance(res, str) else "" for res in resultados_audio
+        ]
 
         # Guardar en SQLite persistentemente
         fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -652,14 +644,17 @@ def eliminar_frase_shadowing_ia(
                 detail="Frase no encontrada",
             )
 
-        # Borrar audio físico si existe
+        # Borrar audio en Cloudinary o físico local heredado si existe
         if frase.audio:
-            ruta_local = frase.audio.lstrip("/").replace("/", os.sep)
-            if os.path.exists(ruta_local):
-                try:
-                    os.remove(ruta_local)
-                except Exception:
-                    pass
+            if "res.cloudinary.com" in frase.audio:
+                eliminar_audio_cloudinary(frase.audio)
+            else:
+                ruta_local = frase.audio.lstrip("/").replace("/", os.sep)
+                if os.path.exists(ruta_local):
+                    try:
+                        os.remove(ruta_local)
+                    except Exception:
+                        pass
 
         db.delete(frase)
         db.commit()
@@ -681,20 +676,25 @@ async def sintetizar_frase_shadowing(
     idioma: str = Depends(get_current_language),
 ):
     """
-    Sintetiza audio bajo demanda con Edge-TTS para cualquier frase que no tenga audio previo,
-    usando la voz del idioma actual.
+    Sintetiza audio bajo demanda con Edge-TTS para cualquier frase que no tenga audio previo
+    y lo aloja en Cloudinary usando la voz del idioma actual.
     """
     texto = payload.texto.strip()
     if not texto:
         raise HTTPException(status_code=400, detail="Texto vacío")
 
     h = hashlib.md5(f"{idioma}_{texto}".encode("utf-8")).hexdigest()[:12]
-    archivo_audio = f"tts_{idioma}_{h}.mp3"
-    ruta_fisica = os.path.join(SHADOWING_AUDIO_DIR, archivo_audio)
-    ruta_rel = f"/static/audios/shadowing/{archivo_audio}"
+    audio_url = await generar_y_subir_audio_cloudinary(
+        texto,
+        folder="tutoria/shadowing/tts",
+        public_id=f"tts_{idioma}_{h}",
+        idioma=idioma,
+    )
+    if not audio_url:
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo sintetizar o subir el audio a Cloudinary",
+        )
 
-    if not os.path.exists(ruta_fisica):
-        await generar_audio(texto, ruta_fisica, idioma=idioma)
-
-    return {"audio": ruta_rel}
+    return {"audio": audio_url}
 

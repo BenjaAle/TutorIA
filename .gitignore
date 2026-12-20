@@ -27,10 +27,13 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Historia manual y audios
+# Historia manual y audios dinámicos (conservar fonemas estáticos y requirements.txt para despliegue)
 backend/static/historia_manual/historia_manual.json
 *.txt
-backend/static/audios/
+!backend/requirements.txt
+backend/static/audios/*
+!backend/static/audios/fonemas/
+!backend/static/audios/fonemas_pt/
 
 # Antiguos
 antiguo/

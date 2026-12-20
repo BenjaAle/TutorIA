@@ -1,7 +1,60 @@
-from sqlalchemy import Integer, String, Text, Float, UniqueConstraint
+from sqlalchemy import Boolean, Integer, String, Text, Float, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from database import Base
 import json
+
+
+class Chat(Base):
+    __tablename__ = "chats"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    titulo: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    user_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    mision_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    idioma: Mapped[str | None] = mapped_column(String, nullable=True, default="en", index=True)
+
+
+class MensajeDB(Base):
+    __tablename__ = "mensajes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chat_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    rol: Mapped[str] = mapped_column(String, nullable=False)
+    texto: Mapped[str] = mapped_column(Text, nullable=False)
+    extraido: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    user_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+
+
+class Historia(Base):
+    __tablename__ = "historias"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    titulo: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    tematica: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    fijada: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    user_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    idioma: Mapped[str | None] = mapped_column(String, nullable=True, default="en", index=True)
+
+
+class LineaHistoria(Base):
+    __tablename__ = "lineas_historia"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    historia_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    orden: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    oracion_en: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    oracion_es: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    ruta_audio: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    oracion_ipa: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    mejor_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class VocabularioAnki(Base):
+    __tablename__ = "vocabulario_anki"
+
+    palabra: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, primary_key=True, default="migrado")
+    idioma: Mapped[str] = mapped_column(String, primary_key=True, default="en")
 
 
 class OracionCloze(Base):

@@ -8,7 +8,6 @@ import tempfile
 import genanki
 import requests
 import asyncio
-import sqlite3
 import json
 import re
 import os
@@ -22,6 +21,11 @@ from fastapi.responses import FileResponse
 
 # pyrefly: ignore [missing-import]
 from google.genai import types
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from database import get_db
+from db_models import Chat, MensajeDB, OracionCloze
 
 from config import (
     CAMPO_REVERSO,
@@ -509,28 +513,31 @@ def proponer_cartas(
     req: ExtraerRequest,
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute("SELECT idioma FROM chats WHERE id = ? AND user_id = ?", (req.chat_id, user_id))
-    row_chat = c.fetchone()
-    chat_idioma = row_chat[0] if (row_chat and row_chat[0]) else idioma
-
-    c.execute(
-        "SELECT rol, texto FROM mensajes WHERE chat_id = ? AND extraido = 0 AND user_id = ? ORDER BY id ASC",
-        (req.chat_id, user_id),
+    chat = db.scalar(
+        select(Chat).where(Chat.id == req.chat_id, Chat.user_id == user_id)
     )
-    historial_bd = c.fetchall()
-    conn.close()
+    chat_idioma = chat.idioma if (chat and chat.idioma) else idioma
+
+    historial_bd = db.scalars(
+        select(MensajeDB)
+        .where(
+            MensajeDB.chat_id == req.chat_id,
+            MensajeDB.extraido == 0,
+            MensajeDB.user_id == user_id,
+        )
+        .order_by(MensajeDB.id.asc())
+    ).all()
 
     if not historial_bd:
         return {"error": "No hay vocabulario nuevo desde la última extracción."}
 
     historial_texto = ""
     # Crea el historial de conversación obtenido de la base de datos, para pasarlo a Gemini
-    for rol, texto in historial_bd:
-        quien = "Alumno" if rol == "user" else "Tutor"
-        historial_texto += f"{quien}: {texto}\n\n"
+    for msg in historial_bd:
+        quien = "Alumno" if msg.rol == "user" else "Tutor"
+        historial_texto += f"{quien}: {msg.texto}\n\n"
 
     if chat_idioma == "pt":
         instrucciones = """
@@ -700,6 +707,7 @@ async def inyectar_cartas(
     req: InyectarRequest,
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
     try:
         if not req.cartas:
@@ -1157,28 +1165,37 @@ async def inyectar_cartas(
                     except:
                         pass
 
-        # Actualizar BDD al final
-        conn = sqlite3.connect("tutor.db", timeout=10)
-        c = conn.cursor()
-
-        # Marcar mensajes como extraídos
-        c.execute(
-            "UPDATE mensajes SET extraido = 1 WHERE chat_id = ? AND extraido = 0 AND user_id = ?",
-            (req.chat_id, user_id),
+        # Actualizar BDD al final usando SQLAlchemy
+        db.execute(
+            update(MensajeDB)
+            .where(
+                MensajeDB.chat_id == req.chat_id,
+                MensajeDB.extraido == 0,
+                MensajeDB.user_id == user_id,
+            )
+            .values(extraido=1)
         )
 
         # Guardar todas las oraciones cloze
         for oracion in cloze_inserts:
             try:
-                c.execute(
-                    "INSERT INTO oraciones_cloze (ingles, espanol, user_id, chat_id, origen, palabra_oculta, idioma, ipa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    oracion,
+                ingles_val, es_val, uid_val, cid_val, orig_val, p_oculta_val, lang_val, ipa_val = oracion
+                db.add(
+                    OracionCloze(
+                        ingles=ingles_val,
+                        espanol=es_val,
+                        user_id=uid_val,
+                        chat_id=cid_val,
+                        origen=orig_val,
+                        palabra_oculta=p_oculta_val,
+                        idioma=lang_val,
+                        ipa=ipa_val,
+                    )
                 )
             except Exception as e:
                 print(f"Error guardando oración cloze: {e}")
 
-        conn.commit()
-        conn.close()
+        db.commit()
 
         # Forzar sincronización nativa a AnkiWeb
         try:
@@ -1198,6 +1215,7 @@ async def exportar_apkg(
     background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
     try:
         if not req.cartas:
@@ -1524,27 +1542,37 @@ async def exportar_apkg(
 
         background_tasks.add_task(limpiar_archivos, valid_media, path_temp)
 
-        # Actualizar BDD
-        conn = sqlite3.connect("tutor.db", timeout=10)
-        c = conn.cursor()
-
-        c.execute(
-            "UPDATE mensajes SET extraido = 1 WHERE chat_id = ? AND extraido = 0 AND user_id = ?",
-            (req.chat_id, user_id),
+        # Actualizar BDD usando SQLAlchemy
+        db.execute(
+            update(MensajeDB)
+            .where(
+                MensajeDB.chat_id == req.chat_id,
+                MensajeDB.extraido == 0,
+                MensajeDB.user_id == user_id,
+            )
+            .values(extraido=1)
         )
 
         # Guardar cambios de cloze
         for oracion in cloze_inserts:
             try:
-                c.execute(
-                    "INSERT INTO oraciones_cloze (ingles, espanol, user_id, chat_id, origen, palabra_oculta, idioma, ipa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    oracion,
+                ingles_val, es_val, uid_val, cid_val, orig_val, p_oculta_val, lang_val, ipa_val = oracion
+                db.add(
+                    OracionCloze(
+                        ingles=ingles_val,
+                        espanol=es_val,
+                        user_id=uid_val,
+                        chat_id=cid_val,
+                        origen=orig_val,
+                        palabra_oculta=p_oculta_val,
+                        idioma=lang_val,
+                        ipa=ipa_val,
+                    )
                 )
             except Exception as e:
                 print(f"Error guardando oración cloze: {e}")
 
-        conn.commit()
-        conn.close()
+        db.commit()
 
         return FileResponse(
             path_temp,

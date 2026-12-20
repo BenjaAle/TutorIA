@@ -32,6 +32,7 @@ import {
 import { Label } from "@/components/field";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "../context/LanguageContext";
+import { resolveBackendUrl } from "../lib/api";
 import LanguageSelector from "../components/LanguageSelector";
 
 // Cada historia tiene id, titulo y si esta fijada o no
@@ -260,9 +261,11 @@ export default function HistoriasPage() {
     if (audioPlayerRef.current) {
       // audioPlayerRef.current.src = lineas[index].audio;
 
-      // Usamos un cache-buster ?t=... para forzar al navegador a descargar el mp3 real
-      // y que no use una versión vieja atrapada en la memoria caché.
-      audioPlayerRef.current.src = `${lineas[index].audio}?t=${Date.now()}`;
+      const audioUrl = resolveBackendUrl(lineas[index].audio);
+      // Para URLs remotas (Cloudinary) aprovechamos la caché del CDN; para rutas locales usamos cache-buster
+      audioPlayerRef.current.src = audioUrl.startsWith("http")
+        ? audioUrl
+        : `${audioUrl}?t=${Date.now()}`;
       audioPlayerRef.current.playbackRate = velocidad;
       audioPlayerRef.current.play();
       setIsPlaying(true);

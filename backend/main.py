@@ -1,5 +1,8 @@
+import json
 import os
-import sqlite3
+
+# pyrefly: ignore [missing-import]
+from dotenv import load_dotenv
 
 # pyrefly: ignore [missing-import]
 import firebase_admin
@@ -15,221 +18,141 @@ from fastapi.staticfiles import StaticFiles  # Para que la web lea estaticos js 
 
 # pyrefly: ignore [missing-import]
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
+from database import Base, IS_SQLITE, engine
+import db_models  # noqa: F401 - registra todos los modelos en Base.metadata
 from routers import chats, anki, historias, fonetica, vocabulario, ejercicios, speaking, shadowing
 
-# Inicializar Firebase Admin
-cred = credentials.Certificate("credenciales_firebase.json")
-firebase_admin.initialize_app(cred)
+load_dotenv()
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Inicializar Firebase Admin (prioriza variable de entorno JSON en producción, o archivo local en desarrollo)
+if not firebase_admin._apps:
+    firebase_json_env = os.getenv("FIREBASE_CREDENTIALS_JSON", "").strip()
+    if firebase_json_env:
+        cred_dict = json.loads(firebase_json_env)
+        # Normalizar saltos de línea literales "\\n" en la clave privada si vienen escapados desde el panel de env vars
+        if isinstance(cred_dict.get("private_key"), str):
+            cred_dict["private_key"] = cred_dict["private_key"].replace("\\n", "\n")
+        cred = credentials.Certificate(cred_dict)
+    else:
+        cred_path = os.path.join(BASE_DIR, "credenciales_firebase.json")
+        cred = credentials.Certificate(cred_path)
+    firebase_admin.initialize_app(cred)
 
 
-# Inicializar la base de datos
+# Inicializar la base de datos (compatible con SQLite local y PostgreSQL en producción)
 def iniciar_bd():
-    # Abrir archivo de la BDD (o crearlo)
-    conn = sqlite3.connect("tutor.db")
+    # 1. Crear todas las tablas definidas en db_models.py si no existen
+    Base.metadata.create_all(bind=engine)
 
-    # Crear cursor para ejecutar comandos SQL
-    c = conn.cursor()
+    # 2. Migraciones ligeras de columnas faltantes para bases de datos ya existentes
+    columnas_esperadas = {
+        "chats": [
+            ("user_id", "TEXT"),
+            ("mision_id", "TEXT"),
+            ("idioma", "TEXT DEFAULT 'en'"),
+        ],
+        "mensajes": [
+            ("user_id", "TEXT"),
+        ],
+        "historias": [
+            ("fijada", "BOOLEAN DEFAULT FALSE"),
+            ("user_id", "TEXT"),
+            ("idioma", "TEXT DEFAULT 'en'"),
+        ],
+        "lineas_historia": [
+            ("oracion_ipa", "TEXT"),
+            ("mejor_score", "INTEGER"),
+        ],
+        "vocabulario_anki": [
+            ("user_id", "TEXT DEFAULT 'migrado'"),
+            ("idioma", "TEXT DEFAULT 'en'"),
+        ],
+        "oraciones_cloze": [
+            ("mejor_score", "INTEGER"),
+            ("idioma", "TEXT DEFAULT 'en'"),
+            ("ipa", "TEXT DEFAULT ''"),
+            ("nivel_srs", "INTEGER DEFAULT 0"),
+            ("aciertos", "INTEGER DEFAULT 0"),
+            ("fallos", "INTEGER DEFAULT 0"),
+            ("ultimo_repaso", "TEXT"),
+            ("proximo_repaso", "TEXT"),
+        ],
+        "evaluaciones_speaking": [
+            ("idioma", "TEXT DEFAULT 'en'"),
+        ],
+        "frases_shadowing": [
+            ("idioma", "TEXT DEFAULT 'en'"),
+        ],
+    }
 
-    # Tabla para guardar las sesiones de chat (barra lateral)
-    # id, titulo del chat
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT)"""
-    )
-    # Tabla para guardar los mensajes de cada chat (extraidos para memoria y extracción a Anki)
-    # rol: yo o IA. extraido: 0 = no extraido, 1 = ya extraido a Anki
-    # id, chat_id, rol, texto, extraido
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS mensajes (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, rol TEXT, texto TEXT, extraido INTEGER DEFAULT 0)"""
-    )
+    inspector = inspect(engine)
+    tablas_existentes = set(inspector.get_table_names())
 
-    # Tabla para guardar historias
-    # id, titulo (lo pone la IA), tematica (la que le doy yo)
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS historias (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT, tematica TEXT)"""
-    )
+    with engine.begin() as conn:
+        for tabla, columnas in columnas_esperadas.items():
+            if tabla not in tablas_existentes:
+                continue
+            existentes = {col["name"] for col in inspector.get_columns(tabla)}
+            for col_name, col_type in columnas:
+                if col_name not in existentes:
+                    conn.execute(
+                        text(f"ALTER TABLE {tabla} ADD COLUMN {col_name} {col_type}")
+                    )
 
-    # Tabla para guardar las líneas de cada historia
-    # id, historia_id, orden (0,1,2...), oracion_en, oracion_es, ruta_audio
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS lineas_historia (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                 historia_id INTEGER, 
-                 orden INTEGER, 
-                 oracion_en TEXT, 
-                 oracion_es TEXT, 
-                 ruta_audio TEXT)"""
-    )
-
-    # Se agrega la columna oracion_ipa y mejor_score a lineas_historia
-    try:
-        c.execute("ALTER TABLE lineas_historia ADD COLUMN oracion_ipa TEXT")
-    except sqlite3.OperationalError:
-        pass  # Si la columna ya existe, simplemente ignora el error
-
-    try:
-        c.execute("ALTER TABLE lineas_historia ADD COLUMN mejor_score INTEGER")
-    except sqlite3.OperationalError:
-        pass
-
-    # Tabla para destacar las palabras extraidas de las historias.
-    # NOTA: En la migración multiusuario, omitimos la palabra como UNIQUE universal y la atamos al usuario luego.
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS vocabulario_anki (
-                    palabra TEXT UNIQUE COLLATE NOCASE
-                )"""
-    )
-
-    # ==============================================================
-    # Agregar user_id a todas las tablas base
-    # ==============================================================
-    try:
-        c.execute("ALTER TABLE chats ADD COLUMN user_id TEXT")
-        c.execute("ALTER TABLE mensajes ADD COLUMN user_id TEXT")
-        c.execute("ALTER TABLE historias ADD COLUMN user_id TEXT")
-        c.execute("ALTER TABLE vocabulario_anki ADD COLUMN user_id TEXT")
-        # Por defecto, marcamos chats pasados al primer que se loguee o lo dejamos generico
-        c.execute("UPDATE chats SET user_id = 'migrado' WHERE user_id IS NULL")
-        c.execute("UPDATE mensajes SET user_id = 'migrado' WHERE user_id IS NULL")
-        c.execute("UPDATE historias SET user_id = 'migrado' WHERE user_id IS NULL")
-    except sqlite3.OperationalError:
-        pass
-
-    # Tabla para descartar/guardar oraciones Cloze
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS oraciones_cloze (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                 ingles TEXT, 
-                 espanol TEXT, 
-                 user_id TEXT, 
-                 chat_id INTEGER,
-                 origen TEXT DEFAULT 'anki',
-                 palabra_oculta TEXT DEFAULT '')"""
-    )
-    try:
-        c.execute("ALTER TABLE oraciones_cloze ADD COLUMN mejor_score INTEGER")
-    except sqlite3.OperationalError:
-        pass
-
-    # Tabla para guardar evaluaciones de speaking
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS evaluaciones_speaking (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                 user_id TEXT, 
-                 fecha TEXT, 
-                 topic TEXT, 
-                 duracion_segundos REAL DEFAULT 0.0, 
-                 ruta_audio TEXT, 
-                 overall_score INTEGER DEFAULT 0, 
-                 nivel_cefr TEXT DEFAULT '', 
-                 transcripcion TEXT DEFAULT '', 
-                 detalles_json TEXT DEFAULT '{}')"""
-    )
-
-    # Tabla para guardar items de speaking exportados a Anki
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS speaking_anki_items (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                 user_id TEXT NOT NULL, 
-                 item_key TEXT NOT NULL, 
-                 fecha TEXT,
-                 UNIQUE(user_id, item_key))"""
-    )
-
-    # Tabla para guardar frases de shadowing generadas con IA
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS frases_shadowing (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                 user_id TEXT NOT NULL, 
-                 en TEXT NOT NULL, 
-                 es TEXT NOT NULL, 
-                 ipa TEXT DEFAULT '', 
-                 foco_ritmo TEXT DEFAULT '', 
-                 audio TEXT DEFAULT '', 
-                 categoria TEXT DEFAULT '', 
-                 nivel TEXT DEFAULT 'B1', 
-                 mejor_score INTEGER, 
-                 fecha TEXT)"""
-    )
-
-    # ==============================================================
-    # Agregar columna idioma para soporte multilingüe (Inglés y Portugués)
-    # ==============================================================
-    for tabla in [
-        "chats",
-        "historias",
-        "oraciones_cloze",
-        "vocabulario_anki",
-        "evaluaciones_speaking",
-        "frases_shadowing",
-    ]:
-        try:
-            c.execute(f"ALTER TABLE {tabla} ADD COLUMN idioma TEXT DEFAULT 'en'")
-        except sqlite3.OperationalError:
-            pass
-
-    for tabla in [
-        "chats",
-        "historias",
-        "oraciones_cloze",
-        "vocabulario_anki",
-        "evaluaciones_speaking",
-        "frases_shadowing",
-    ]:
-        try:
-            c.execute(f"UPDATE {tabla} SET idioma = 'en' WHERE idioma IS NULL")
-        except sqlite3.OperationalError:
-            pass
-
-    # Columnas mini-SRS e IPA para ejercicios Cloze
-    for col_def in [
-        "ipa TEXT DEFAULT ''",
-        "nivel_srs INTEGER DEFAULT 0",
-        "aciertos INTEGER DEFAULT 0",
-        "fallos INTEGER DEFAULT 0",
-        "ultimo_repaso TEXT",
-        "proximo_repaso TEXT",
-    ]:
-        try:
-            c.execute(f"ALTER TABLE oraciones_cloze ADD COLUMN {col_def}")
-        except sqlite3.OperationalError:
-            pass
-
-    # Tabla para registrar frases de historias o cloze descartadas por el usuario en Shadowing
-    c.execute(
-        """CREATE TABLE IF NOT EXISTS shadowing_descartados (
-                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                 user_id TEXT NOT NULL, 
-                 item_id TEXT NOT NULL, 
-                 fecha TEXT,
-                 UNIQUE(user_id, item_id))"""
-    )
-
-    conn.commit()
-    conn.close()
-
-    # Crear carpeta para guardar los audios si no existen
-    os.makedirs("static/audios", exist_ok=True)
-    os.makedirs("static/audios/speaking", exist_ok=True)
-    os.makedirs("static/audios/shadowing", exist_ok=True)
+    # Crear carpeta para audios estáticos / temporales locales si no existen
+    static_dir = os.path.join(BASE_DIR, "static")
+    os.makedirs(os.path.join(static_dir, "audios"), exist_ok=True)
+    os.makedirs(os.path.join(static_dir, "audios", "speaking"), exist_ok=True)
+    os.makedirs(os.path.join(static_dir, "audios", "shadowing"), exist_ok=True)
 
 
 iniciar_bd()
 
-app = FastAPI(title="Tutor de Inglés con IA")
+app = FastAPI(title="TutorIA API")
 
-# 1. Configurar CORS
+
+# 1. Configurar CORS dinámico (desarrollo local + FRONTEND_URL / CORS_ORIGINS en producción)
+def _construir_origenes_cors() -> list[str]:
+    origenes = {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    }
+    for env_key in ("FRONTEND_URL", "CORS_ORIGINS"):
+        raw = os.getenv(env_key, "").strip()
+        if raw:
+            for item in raw.split(","):
+                limpio = item.strip().rstrip("/")
+                if limpio:
+                    origenes.add(limpio)
+    return sorted(origenes)
+
+
 app.add_middleware(
-    CORSMiddleware,  # Permite que la web en React (Vite) pueda hacer peticiones a este backend
-    allow_origins=["http://localhost:5173"],  # El puerto de Vite (React)
-    allow_credentials=True,  # Permite enviar cookies y cabeceras de autenticación
-    allow_methods=[
-        "*"
-    ],  # Permite todos los métodos HTTP (GET, POST, PUT, DELETE, etc.)
-    allow_headers=["*"],  # Permite todas las cabeceras HTTP
+    CORSMiddleware,
+    allow_origins=_construir_origenes_cors(),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-# Permiso para ver la carpeta static
-app.mount("/static", StaticFiles(directory="static"), name="static")
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "ok",
+        "database": "sqlite" if IS_SQLITE else "postgresql",
+    }
+
+
+# Permiso para ver la carpeta static (fonemas estáticos)
+app.mount(
+    "/static",
+    StaticFiles(directory=os.path.join(BASE_DIR, "static")),
+    name="static",
+)
 
 # Routers
 app.include_router(chats.router)
@@ -238,6 +161,6 @@ app.include_router(historias.router)
 app.include_router(fonetica.router)
 app.include_router(vocabulario.router)
 app.include_router(ejercicios.router)
-app.include_router(speaking.router, prefix="/api/speaking") # prefijo a las rutas de speaking.py
-app.include_router(shadowing.router, prefix="/api/speaking") # prefijo a las rutas de shadowing.py
-app.include_router(shadowing.router, prefix="/api") # compatibilidad para /api/shadowing
+app.include_router(speaking.router, prefix="/api/speaking")
+app.include_router(shadowing.router, prefix="/api/speaking")
+app.include_router(shadowing.router, prefix="/api")
