@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 # pyrefly: ignore [missing-import]
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, text, or_
+from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 from google.genai import types
 
@@ -15,7 +15,7 @@ from config import (
 )
 from languages import get_current_language
 from database import get_db
-from db_models import OracionCloze
+from db_models import Chat, MensajeDB, OracionCloze
 from models import OracionClozePropuesta, RegistrarRepasoClozeRequest
 
 router = APIRouter(prefix="/ejercicios", tags=["Ejercicios"])
@@ -209,17 +209,20 @@ def generar_cloze_con_ia(
     db: Session = Depends(get_db),
 ):
     try:
-        # Obtener los últimos 20 mensajes del usuario filtrando por chat de este idioma si es posible
-        stmt_mensajes = text(
-            """SELECT m.rol, m.texto FROM mensajes m
-               LEFT JOIN chats c ON m.chat_id = c.id
-               WHERE m.user_id = :user_id 
-               AND (c.idioma = :idioma OR (:idioma = 'en' AND (c.idioma IS NULL OR c.idioma = 'en')))
-               ORDER BY m.id DESC LIMIT 20"""
+        # Obtener los últimos 20 mensajes del usuario filtrando por chat de este idioma usando ORM puro
+        cond_chat_idioma = (
+            or_(Chat.idioma == "en", Chat.idioma.is_(None))
+            if idioma == "en"
+            else (Chat.idioma == idioma)
         )
-        mensajes_raw = db.execute(
-            stmt_mensajes, {"user_id": user_id, "idioma": idioma}
-        ).fetchall()
+        stmt_mensajes = (
+            select(MensajeDB.rol, MensajeDB.texto)
+            .outerjoin(Chat, MensajeDB.chat_id == Chat.id)
+            .where(MensajeDB.user_id == user_id, cond_chat_idioma)
+            .order_by(MensajeDB.id.desc())
+            .limit(20)
+        )
+        mensajes_raw = db.execute(stmt_mensajes).all()
         historial_bd = reversed(mensajes_raw)
 
         historial_texto = ""

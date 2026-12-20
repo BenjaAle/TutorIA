@@ -2,13 +2,12 @@ import asyncio
 import hashlib
 import json
 import os
-import sqlite3
 import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from google.genai import types
-from sqlalchemy import delete, select, or_
+from sqlalchemy import delete, func, select, or_
 from sqlalchemy.orm import Session
 
 from config import (
@@ -21,6 +20,8 @@ from config import (
 from languages import get_current_language
 from database import get_db
 from db_models import (
+    Historia,
+    LineaHistoria,
     OracionCloze,
     FraseShadowingDB,
     ShadowingDescartado,
@@ -177,25 +178,15 @@ async def evaluar_shadowing(
             # 1. Si el item_id identifica una línea de historia (ej. "hist_123")
             if item_id.startswith("hist_"):
                 linea_id = int(item_id.split("_")[1])
-                conn = sqlite3.connect("tutor.db")
-                c = conn.cursor()
-                c.execute(
-                    "SELECT mejor_score FROM lineas_historia WHERE id = ?",
-                    (linea_id,),
-                )
-                row = c.fetchone()
-                if row:
-                    prev = row[0]
+                linea_db = db.get(LineaHistoria, linea_id)
+                if linea_db:
+                    prev = linea_db.mejor_score
                     if prev is None or score_val > prev:
-                        c.execute(
-                            "UPDATE lineas_historia SET mejor_score = ? WHERE id = ?",
-                            (score_val, linea_id),
-                        )
-                        conn.commit()
+                        linea_db.mejor_score = score_val
+                        db.commit()
                         mejor_score_registrado = score_val
                     else:
                         mejor_score_registrado = prev
-                conn.close()
 
             # 2. Si el item_id identifica una carta cloze (ej. "cloze_45")
             elif item_id.startswith("cloze_"):
@@ -232,32 +223,27 @@ async def evaluar_shadowing(
                         mejor_score_registrado = frase_db.mejor_score
                 else:
                     # Fallback: intentar ver si coincide con alguna línea de historia del usuario por texto
-                    conn = sqlite3.connect("tutor.db")
-                    c = conn.cursor()
-                    c.execute(
-                        """
-                        SELECT lh.id, lh.mejor_score
-                        FROM lineas_historia lh
-                        JOIN historias h ON lh.historia_id = h.id
-                        WHERE (h.user_id = ? OR h.user_id = 'migrado')
-                          AND TRIM(LOWER(lh.oracion_en)) = TRIM(LOWER(?))
-                        LIMIT 1
-                        """,
-                        (user_id, frase_limpia),
+                    linea_match = db.scalar(
+                        select(LineaHistoria)
+                        .join(Historia, LineaHistoria.historia_id == Historia.id)
+                        .where(
+                            or_(
+                                Historia.user_id == user_id,
+                                Historia.user_id == "migrado",
+                            ),
+                            func.trim(func.lower(LineaHistoria.oracion_en))
+                            == frase_limpia.strip().lower(),
+                        )
+                        .limit(1)
                     )
-                    row = c.fetchone()
-                    if row:
-                        lh_id, prev = row
+                    if linea_match:
+                        prev = linea_match.mejor_score
                         if prev is None or score_val > prev:
-                            c.execute(
-                                "UPDATE lineas_historia SET mejor_score = ? WHERE id = ?",
-                                (score_val, lh_id),
-                            )
-                            conn.commit()
+                            linea_match.mejor_score = score_val
+                            db.commit()
                             mejor_score_registrado = score_val
                         else:
                             mejor_score_registrado = prev
-                    conn.close()
 
             detalles["mejor_score"] = mejor_score_registrado
         except Exception:
@@ -294,31 +280,40 @@ def obtener_frases_estudiadas(
 
         frases = []
 
-        # 1. Frases de historias del usuario filtradas por idioma
-        conn = sqlite3.connect("tutor.db")
-        c = conn.cursor()
-        c.execute(
-            """
-            SELECT lh.id, lh.oracion_en, lh.oracion_es, lh.oracion_ipa, lh.ruta_audio, h.titulo, lh.mejor_score
-            FROM lineas_historia lh
-            JOIN historias h ON lh.historia_id = h.id
-            WHERE (h.user_id = ? OR h.user_id = 'migrado')
-              AND (h.idioma = ? OR (h.idioma IS NULL AND ? = 'en'))
-              AND lh.ruta_audio IS NOT NULL
-              AND lh.ruta_audio != ''
-              AND ('hist_' || lh.id) NOT IN (
-                  SELECT item_id FROM shadowing_descartados WHERE user_id = ?
-              )
-            ORDER BY RANDOM()
-            LIMIT 50
-            """,
-            (user_id, idioma, idioma, user_id),
+        # 1. Frases de historias del usuario filtradas por idioma (SQLAlchemy, compatible SQLite y PostgreSQL)
+        cond_idioma_hist = (
+            or_(Historia.idioma == "en", Historia.idioma.is_(None))
+            if idioma == "en"
+            else (Historia.idioma == idioma)
         )
-        filas = c.fetchall()
-        conn.close()
+        stmt_hist = (
+            select(
+                LineaHistoria.id,
+                LineaHistoria.oracion_en,
+                LineaHistoria.oracion_es,
+                LineaHistoria.oracion_ipa,
+                LineaHistoria.ruta_audio,
+                Historia.titulo,
+                LineaHistoria.mejor_score,
+            )
+            .join(Historia, LineaHistoria.historia_id == Historia.id)
+            .where(
+                or_(Historia.user_id == user_id, Historia.user_id == "migrado"),
+                cond_idioma_hist,
+                LineaHistoria.ruta_audio.is_not(None),
+                LineaHistoria.ruta_audio != "",
+            )
+            .order_by(func.random())
+            .limit(80)
+        )
+        filas = db.execute(stmt_hist).all()
 
         for f in filas:
             item_id = f"hist_{f[0]}"
+            if item_id in descartados:
+                continue
+            if len(frases) >= 50:
+                break
 
             ruta_audio = str(f[4] or "").strip()
             es_remoto = ruta_audio.startswith(("http://", "https://"))

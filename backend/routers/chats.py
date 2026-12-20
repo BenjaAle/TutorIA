@@ -3,9 +3,13 @@ from languages import get_current_language
 # pyrefly: ignore [missing-import]
 from google.genai import types
 from models import Mensaje, RenombrarRequest, NuevoChat
-import sqlite3
 # pyrefly: ignore [missing-import]
 from fastapi import APIRouter, Depends
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session
+
+from database import get_db
+from db_models import Chat, MensajeDB
 
 router = APIRouter()
 
@@ -15,116 +19,126 @@ def crear_chat(
     datos: NuevoChat,
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-
-    c.execute(
-        "INSERT INTO chats (titulo, user_id, idioma) VALUES (?, ?, ?)",
-        (datos.titulo, user_id, idioma),
-    )
-
-    chat_id = c.lastrowid
-    conn.commit()
-    conn.close()
-    return {"chat_id": chat_id, "titulo": datos.titulo, "idioma": idioma}
+    nuevo_chat = Chat(titulo=datos.titulo, user_id=user_id, idioma=idioma)
+    db.add(nuevo_chat)
+    db.commit()
+    db.refresh(nuevo_chat)
+    return {"chat_id": nuevo_chat.id, "titulo": nuevo_chat.titulo, "idioma": idioma}
 
 
 @router.get("/chats")
 def obtener_chats(
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute(
-        "SELECT id, titulo, COALESCE(idioma, 'en') FROM chats WHERE user_id = ? AND (idioma = ? OR (idioma IS NULL AND ? = 'en')) ORDER BY id DESC",
-        (user_id, idioma, idioma),
+    cond_idioma = (
+        or_(Chat.idioma == "en", Chat.idioma.is_(None))
+        if idioma == "en"
+        else (Chat.idioma == idioma)
     )
-
-    chats = [{"id": row[0], "titulo": row[1], "idioma": row[2]} for row in c.fetchall()]
-    conn.close()
-    return chats
+    stmt = (
+        select(Chat)
+        .where(Chat.user_id == user_id, cond_idioma)
+        .order_by(Chat.id.desc())
+    )
+    filas = db.scalars(stmt).all()
+    return [
+        {"id": c.id, "titulo": c.titulo, "idioma": c.idioma or "en"}
+        for c in filas
+    ]
 
 
 @router.put("/chats/{chat_id}")
 def renombrar_chat(
-    chat_id: int, req: RenombrarRequest, user_id: str = Depends(get_current_user)
+    chat_id: int,
+    req: RenombrarRequest,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-
-    c.execute(
-        "UPDATE chats SET titulo = ? WHERE id = ? AND user_id = ?",
-        (req.titulo, chat_id, user_id),
+    chat = db.scalar(
+        select(Chat).where(Chat.id == chat_id, Chat.user_id == user_id)
     )
-    conn.commit()
-    conn.close()
+    if chat:
+        chat.titulo = req.titulo
+        db.commit()
     return {"mensaje": "Renombrado exitosamente"}
 
 
 @router.delete("/chats/{chat_id}")
-def eliminar_chat(chat_id: int, user_id: str = Depends(get_current_user)):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute("DELETE FROM chats WHERE id = ? AND user_id = ?", (chat_id, user_id))
-    c.execute(
-        "DELETE FROM mensajes WHERE chat_id = ? AND user_id = ?", (chat_id, user_id)
+def eliminar_chat(
+    chat_id: int,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db.execute(
+        delete(MensajeDB).where(
+            MensajeDB.chat_id == chat_id, MensajeDB.user_id == user_id
+        )
     )
-    conn.commit()
-    conn.close()
+    db.execute(
+        delete(Chat).where(Chat.id == chat_id, Chat.user_id == user_id)
+    )
+    db.commit()
     return {"mensaje": "Eliminado exitosamente"}
 
 
 @router.get("/chats/{chat_id}/mensajes")
-def obtener_mensajes(chat_id: int, user_id: str = Depends(get_current_user)):
-    conn = sqlite3.connect("tutor.db")
-    c = conn.cursor()
-    c.execute(
-        "SELECT rol, texto FROM mensajes WHERE chat_id = ? AND user_id = ? ORDER BY id ASC",
-        (chat_id, user_id),
+def obtener_mensajes(
+    chat_id: int,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(MensajeDB)
+        .where(MensajeDB.chat_id == chat_id, MensajeDB.user_id == user_id)
+        .order_by(MensajeDB.id.asc())
     )
-
-    mensajes = [{"rol": row[0], "texto": row[1]} for row in c.fetchall()]
-    conn.close()
-    return mensajes
+    filas = db.scalars(stmt).all()
+    return [{"rol": m.rol, "texto": m.texto} for m in filas]
 
 
 @router.post("/chat")
-def conversar(mensaje: Mensaje, user_id: str = Depends(get_current_user)):
+def conversar(
+    mensaje: Mensaje,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     try:
-        conn = sqlite3.connect("tutor.db")
-        c = conn.cursor()
-
         # Determinar el idioma del chat actual
-        c.execute("SELECT idioma FROM chats WHERE id = ?", (mensaje.chat_id,))
-        row_chat = c.fetchone()
-        chat_idioma = row_chat[0] if (row_chat and row_chat[0]) else "en"
+        chat = db.get(Chat, mensaje.chat_id)
+        chat_idioma = (chat.idioma if (chat and chat.idioma) else "en")
 
         # A) Guardamos lo que dijo el usuario
-        c.execute(
-            "INSERT INTO mensajes (chat_id, rol, texto, user_id) VALUES (?, ?, ?, ?)",
-            (mensaje.chat_id, "user", mensaje.texto, user_id),
+        msg_user = MensajeDB(
+            chat_id=mensaje.chat_id,
+            rol="user",
+            texto=mensaje.texto,
+            user_id=user_id,
         )
-        conn.commit()
+        db.add(msg_user)
+        db.commit()
 
         # B) Reconstruimos la memoria para Gemini, leyendo la base de datos
-        c.execute(
-            "SELECT rol, texto FROM mensajes WHERE chat_id = ? ORDER BY id DESC LIMIT 15",
-            (mensaje.chat_id,),
+        stmt_hist = (
+            select(MensajeDB)
+            .where(MensajeDB.chat_id == mensaje.chat_id)
+            .order_by(MensajeDB.id.desc())
+            .limit(15)
         )
-        historial_bd = c.fetchall()
-
-        # Los invertimos para que queden en orden cronológico correcto (del más viejo al más nuevo)
+        historial_bd = list(db.scalars(stmt_hist).all())
         historial_bd.reverse()
 
         historial_gemini = []
-        # Pasamos todos los mensajes menos el último (que es el que enviaremos ahora, para que no lo lea 2 veces)
-        for rol, texto in historial_bd[:-1]:
-            # gemini pide roles "user" o "model", mientras que en la BDD tenemos "user" y "bot"
-            gemini_rol = "user" if rol == "user" else "model"
+        # Pasamos todos los mensajes menos el último (que es el que enviaremos ahora)
+        for m in historial_bd[:-1]:
+            gemini_rol = "user" if m.rol == "user" else "model"
             historial_gemini.append(
-                types.Content(role=gemini_rol, parts=[types.Part.from_text(text=texto)])
+                types.Content(
+                    role=gemini_rol, parts=[types.Part.from_text(text=m.texto)]
+                )
             )
 
         if chat_idioma == "pt":
@@ -143,9 +157,7 @@ def conversar(mensaje: Mensaje, user_id: str = Depends(get_current_user)):
         # C) Creamos la sesión de IA inyectándole la memoria del pasado
         chat_ia = client.chats.create(
             model=GEMINI_MODEL,
-            config={
-                "system_instruction": system_instruction
-            },
+            config={"system_instruction": system_instruction},
             history=historial_gemini,
         )
 
@@ -153,13 +165,16 @@ def conversar(mensaje: Mensaje, user_id: str = Depends(get_current_user)):
         respuesta = chat_ia.send_message(mensaje.texto)
 
         # E) Guardamos la respuesta de la IA
-        c.execute(
-            "INSERT INTO mensajes (chat_id, rol, texto, user_id) VALUES (?, ?, ?, ?)",
-            (mensaje.chat_id, "bot", respuesta.text, user_id),
+        msg_bot = MensajeDB(
+            chat_id=mensaje.chat_id,
+            rol="bot",
+            texto=respuesta.text,
+            user_id=user_id,
         )
-        conn.commit()
-        conn.close()
+        db.add(msg_bot)
+        db.commit()
 
         return {"respuesta": respuesta.text}
     except Exception as e:
+        db.rollback()
         return {"respuesta": f"Error: {str(e)}"}
