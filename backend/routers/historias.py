@@ -5,7 +5,14 @@ from models import (
 )
 # pyrefly: ignore [missing-import]
 from fastapi import APIRouter, Depends, HTTPException
-from config import generar_audio, get_current_user, client, GEMINI_MODEL
+from config import (
+    generar_y_subir_audio_cloudinary,
+    eliminar_audio_cloudinary,
+    eliminar_carpeta_cloudinary,
+    get_current_user,
+    client,
+    GEMINI_MODEL,
+)
 from languages import get_current_language
 # pyrefly: ignore [missing-import]
 from google.genai import types
@@ -120,25 +127,29 @@ async def generar_historia(
         )
         historia_id = c.lastrowid
 
-        # Crear una subcarpeta específica para esta historia
-        carpeta_historia = f"static/audios/historia_{historia_id}"
-        os.makedirs(carpeta_historia, exist_ok=True)
+        # 4. Generar audios con Edge-TTS y subirlos concurrentemente a Cloudinary
+        carpeta_cloudinary = f"tutoria/historias/historia_{historia_id}"
+        tareas_audio = [
+            generar_y_subir_audio_cloudinary(
+                linea["en"],
+                folder=carpeta_cloudinary,
+                public_id=f"linea_{i}",
+                idioma=idioma,
+            )
+            for i, linea in enumerate(lineas)
+        ]
 
-        # 4. Generar audios de forma concurrente usando la voz del idioma correspondiente
-        tareas_audio = []
-        rutas_audios = []
-
-        for i, linea in enumerate(lineas):
-            texto_en = linea["en"]
-            ruta_audio = f"{carpeta_historia}/linea_{i}.mp3"
-            rutas_audios.append(ruta_audio)
-            tareas_audio.append(generar_audio(texto_en, ruta_audio, idioma=idioma))
-
-        # Ejecutar todos los audios concurrentemente con tolerancia a fallos
-        if tareas_audio:
+        # Ejecutar todas las subidas concurrentemente con tolerancia a fallos
+        resultados_audio = (
             await asyncio.gather(*tareas_audio, return_exceptions=True)
+            if tareas_audio
+            else []
+        )
+        rutas_audios = [
+            res if isinstance(res, str) else "" for res in resultados_audio
+        ]
 
-        # 5. Guardar las líneas y sus rutas de audio en la BDD
+        # 5. Guardar las líneas y sus URLs de audio (Cloudinary) en la BDD
         for i, linea in enumerate(lineas):
             c.execute(
                 "INSERT INTO lineas_historia (historia_id, orden, oracion_en, oracion_es, ruta_audio, oracion_ipa) VALUES (?, ?, ?, ?, ?, ?)",
@@ -185,14 +196,22 @@ def obtener_detalles_historia(
         "SELECT id, orden, oracion_en, oracion_es, ruta_audio, oracion_ipa, mejor_score FROM lineas_historia WHERE historia_id = ? ORDER BY orden ASC",
         (historia_id,),
     )
-    # Agregar el "/" al inicio de la ruta del audio para que el HTML lo encuentre bien
+    # Normalizar ruta de audio: URLs remotas (Cloudinary) se devuelven tal cual; rutas locales antiguas llevan "/"
+    def _normalizar_url_audio(ruta: str | None) -> str:
+        r = str(ruta or "").strip()
+        if not r:
+            return ""
+        if r.startswith(("http://", "https://", "/")):
+            return r
+        return f"/{r}"
+
     lineas = [
         {
             "id": row[0],
             "orden": row[1],
             "en": row[2],
             "es": row[3],
-            "audio": f"/{row[4]}",
+            "audio": _normalizar_url_audio(row[4]),
             "ipa": row[5],
             "mejor_score": row[6],
         }
@@ -222,8 +241,21 @@ def eliminar_historia(historia_id: int, user_id: str = Depends(get_current_user)
     )
     rutas_audio = [row[0] for row in c.fetchall() if row[0]]
 
-    # Borrar los archivos mp3 asociados
+    # Borrar los audios asociados (Cloudinary o archivos locales heredados)
+    tiene_cloudinary = any(
+        "res.cloudinary.com" in str(r) for r in rutas_audio
+    )
+    if tiene_cloudinary:
+        eliminar_carpeta_cloudinary(f"tutoria/historias/historia_{historia_id}")
+
     for ruta_audio in rutas_audio:
+        if str(ruta_audio).startswith(("http://", "https://")):
+            if (
+                "res.cloudinary.com" in str(ruta_audio)
+                and f"historia_{historia_id}/" not in str(ruta_audio)
+            ):
+                eliminar_audio_cloudinary(str(ruta_audio))
+            continue
         ruta_normalizada = ruta_audio.replace("\\", "/")
         if os.path.exists(ruta_normalizada):
             try:

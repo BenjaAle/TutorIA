@@ -332,12 +332,15 @@ def obtener_frases_estudiadas(
             item_id = f"hist_{f[0]}"
 
             ruta_audio = str(f[4] or "").strip()
-            if ruta_audio and not ruta_audio.startswith("/"):
+            es_remoto = ruta_audio.startswith(("http://", "https://"))
+            if not es_remoto and ruta_audio and not ruta_audio.startswith("/"):
                 ruta_audio = f"/{ruta_audio}"
 
-            # Validar que el archivo físico exista para no mostrar audios rotos
-            ruta_fisica = ruta_audio.lstrip("/").replace("/", os.sep)
-            if os.path.exists(ruta_fisica):
+            # Validar que el archivo físico exista si es local, o aceptar directamente si es URL remota (Cloudinary)
+            audio_valido = es_remoto or os.path.exists(
+                ruta_audio.lstrip("/").replace("/", os.sep)
+            )
+            if audio_valido:
                 frases.append(
                     {
                         "id": item_id,
