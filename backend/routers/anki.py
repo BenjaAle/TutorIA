@@ -553,8 +553,9 @@ def proponer_cartas(
         - Speaking
         - Otros
 
-        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos'):
-        - Crea al menos 2 ejemplos naturales y cotidianos en portugués de Brasil para cada carta (puedes reutilizar el ejemplo que dio el tutor como primer ejemplo y crear un segundo ejemplo nuevo).
+        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos' — CORRESPONDENCIA EXACTA 1-A-1):
+        - Si en "reverso" enumeras N significados distintos (ej. 1., 2., 3., ... N.), la lista "ejemplos" DEBE tener EXACTAMENTE N elementos, en el MISMO orden (el ejemplo 1 ilustra el significado 1, el ejemplo 2 ilustra el significado 2, ..., y el ejemplo N ilustra el significado N). Cuenta cuántos significados pusiste en "reverso" y verifica que NO falte ninguno en "ejemplos".
+        - Si el término tiene solo 1 significado, crea al menos 2 ejemplos naturales y cotidianos en portugués de Brasil (puedes reutilizar el ejemplo que dio el tutor como primer ejemplo y crear un segundo ejemplo nuevo).
         - En CADA objeto de la lista "ejemplos":
           * "en": Oración de ejemplo completa y natural en portugués de Brasil (la clave JSON se llama 'en' por compatibilidad estructural). ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
           * "es": Traducción natural al español (texto plano).
@@ -586,11 +587,12 @@ def proponer_cartas(
         - Speaking
         - Otros
 
-        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos'):
-        - Si el término es un VERBO REGULAR: Crea EXACTAMENTE 2 ejemplos (uno en presente, y otro en pasado simple o presente perfecto).
-        - Si el término es un VERBO IRREGULAR: Crea EXACTAMENTE 3 ejemplos (presente, pasado simple y presente perfecto usando el participio).
-        - Si el término pertenece a "Phrasal Verbs": Crea un ejemplo por CADA UNO de sus significados comunes.
-        - Para cualquier otro término: Crea al menos 2 ejemplos representativos.
+        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos' — CORRESPONDENCIA EXACTA 1-A-1):
+        - PRIORIDAD MÁXIMA (MÚLTIPLES SIGNIFICADOS / PHRASAL VERBS): Si el término pertenece a "Phrasal Verbs" o si en "reverso" enumeras N significados distintos (1., 2., 3., ... N.), la lista "ejemplos" DEBE tener EXACTAMENTE N elementos, en el MISMO orden exacto: el ejemplo 1 ilustra el significado 1, el ejemplo 2 ilustra el significado 2, ..., hasta el ejemplo N para el significado N. Cuenta tus significados en "reverso" antes de cerrar "ejemplos" y verifica que la cantidad coincida 1-a-1 (si hay 4 significados, DEBE haber 4 ejemplos; nunca 3).
+        - Si solo tiene 1 significado:
+          * VERBO REGULAR: Crea EXACTAMENTE 2 ejemplos (uno en presente y otro en pasado simple o presente perfecto).
+          * VERBO IRREGULAR: Crea EXACTAMENTE 3 ejemplos (presente, pasado simple y presente perfecto usando el participio).
+          * Cualquier otro término de 1 significado: Crea al menos 2 ejemplos representativos.
         - En CADA objeto de la lista "ejemplos":
           * "en": Oración de ejemplo en inglés completa y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
           * "es": Traducción natural al español (texto plano natural).

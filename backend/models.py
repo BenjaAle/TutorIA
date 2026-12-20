@@ -46,7 +46,7 @@ class CartaPropuesta(BaseModel):
         description="Definición o significado contextual preciso en español"
     )
     ejemplos: List[EjemploCarta] = Field(
-        description="Lista de oraciones de ejemplo (mínimo 2), cada una con su traducción correspondiente"
+        description="Lista de oraciones de ejemplo (mínimo 2). REGLA ESTRICTA 1-A-1: si 'reverso' enumera N significados distintos (1., 2., ..., N.), esta lista DEBE tener EXACTAMENTE N ejemplos en el mismo orden (1 ejemplo por cada significado enumerado, sin omitir ninguno)."
     )
     termino_imagen: str = Field(
         description="Palabra clave visual en inglés para buscar una foto representativa en Pexels"
