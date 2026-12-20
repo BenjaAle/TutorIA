@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle,
   Check,
+  Download,
   EyeOff,
   Keyboard,
   Puzzle,
@@ -62,6 +63,7 @@ export default function ModalAnki({
   const [cartas, setCartas] = useState<CartaAnki[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [injectedLoading, setInjectedLoading] = useState(false);
+  const [downloadingApkg, setDownloadingApkg] = useState(false);
   const [sent, setSent] = useState(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ocultarEjemplos, setOcultarEjemplos] = useState(true);
@@ -466,6 +468,85 @@ export default function ModalAnki({
       alert("Error al conectar.");
     } finally {
       setInjectedLoading(false);
+    }
+  };
+
+  // Descargar mazo .apkg listo para importar en cualquier dispositivo (ideal en la nube / celular / iPad)
+  const handleDescargarApkg = async () => {
+    if (cartas.length === 0) {
+      alert("No hay cartas para exportar.");
+      return;
+    }
+    setDownloadingApkg(true);
+    try {
+      const cartasConIdioma = cartas.map((c) => ({
+        ...c,
+        idioma: c.idioma || language,
+      }));
+      const res = await fetch(`/exportar_apkg?idioma=${language}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          cartas: cartasConIdioma,
+          forzar_sin_imagen: false,
+          ocultar_ejemplos: ocultarEjemplos,
+        }),
+      });
+
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || contentType.includes("application/json")) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "No se pudo generar el archivo .apkg");
+        return;
+      }
+
+      const blob = await res.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `${langConfig.deckName}_${cartas.length}_cartas.apkg`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+
+      if (origen === "historia" || origen === "speaking") {
+        try {
+          const palabrasNuevas = cartas.flatMap((c) => {
+            const list: string[] = [];
+            if (c.palabra_clave && c.palabra_clave.trim()) {
+              list.push(c.palabra_clave.trim());
+            }
+            if (c.frente) {
+              const limpio = c.frente.replace(/\(.*\)/g, "").trim();
+              if (limpio) list.push(limpio);
+            }
+            return list;
+          });
+          if (palabrasNuevas.length > 0) {
+            await fetch(`/api/vocabulario?idioma=${language}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ palabras: palabrasNuevas }),
+            });
+          }
+        } catch (e) {
+          console.error("Error BD local", e);
+        }
+      }
+
+      setSent(true);
+      if (onSuccess) onSuccess(cartas);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        onClose();
+      }, 1900);
+    } catch (err) {
+      alert("Error al descargar el archivo .apkg.");
+    } finally {
+      setDownloadingApkg(false);
     }
   };
 
@@ -934,9 +1015,19 @@ export default function ModalAnki({
               {sent ? "Cerrar" : "Cancelar"}
             </DialogClose>
             <Button
+              variant="secondary"
+              className="h-9 px-3 flex-1 md:flex-initial gap-1.5"
+              onClick={handleDescargarApkg}
+              disabled={sent || injectedLoading || downloadingApkg}
+              title="Descargar archivo .apkg para importar en Anki desde cualquier dispositivo"
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              <span>{downloadingApkg ? "Generando..." : "Descargar .apkg"}</span>
+            </Button>
+            <Button
               className="h-9 px-4 flex-1 md:flex-initial"
               onClick={() => handleConfirmarTodo(false)}
-              disabled={sent || injectedLoading}
+              disabled={sent || injectedLoading || downloadingApkg}
             >
               {injectedLoading ? "Enviando..." : "Enviar a Anki"}
             </Button>

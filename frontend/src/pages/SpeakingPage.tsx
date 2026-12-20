@@ -23,6 +23,7 @@ import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import ShadowingCard, { type FraseShadowing } from "../components/ShadowingCard";
 import KindleSelection from "../components/KindleSelection";
 import { useLanguage } from "../context/LanguageContext";
+import { resolveBackendUrl } from "../lib/api";
 
 interface VocabularioSugerido {
   en: string;
@@ -1764,7 +1765,7 @@ export default function SpeakingPage() {
                       </h4>
                       {(recordedAudioUrl || currentResult.ruta_audio) && (
                         <audio
-                          src={recordedAudioUrl || currentResult.ruta_audio}
+                          src={resolveBackendUrl(recordedAudioUrl || currentResult.ruta_audio)}
                           controls
                           className="h-8 w-full sm:max-w-[260px]"
                         />
@@ -2510,7 +2511,7 @@ export default function SpeakingPage() {
                           <div className="flex items-center gap-2">
                             {item.ruta_audio && (
                               <audio
-                                src={item.ruta_audio}
+                                src={resolveBackendUrl(item.ruta_audio)}
                                 controls
                                 className="h-8 max-w-[200px]"
                               />

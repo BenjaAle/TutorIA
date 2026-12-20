@@ -53,20 +53,22 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import { Login } from "./components/Login";
 import { LanguageProvider } from "./context/LanguageContext";
+import { API_BASE_URL } from "./lib/api";
 
-// Interceptar fetch GLOBAL para enviar token y el idioma activo en Headers y URL siempre (SOLO a nuestro backend)
+// Interceptar fetch GLOBAL para enviar token, resolver VITE_API_URL en producción y adjuntar idioma (SOLO a nuestro backend)
 const originalFetch = window.fetch;
 window.fetch = async (...args) => {
   const [url, config] = args;
 
-  // Solo inyectar si la request va hacia nuestro backend (rutas relativas o backend local)
-  // Ignorar requests a otros dominios (ej. Firebase identitytoolkit, gstatic, pexels)
+  // Solo inyectar si la request va hacia nuestro backend (rutas relativas, backend local o VITE_API_URL)
+  // Ignorar requests a otros dominios (ej. Firebase identitytoolkit, gstatic, pexels, cloudinary)
   const urlString =
     typeof url === "string" ? url : url instanceof Request ? url.url : "";
   const isBackendRequest =
     urlString.startsWith("/") ||
     urlString.startsWith("http://127.0.0.1") ||
-    urlString.startsWith("http://localhost");
+    urlString.startsWith("http://localhost") ||
+    (Boolean(API_BASE_URL) && urlString.startsWith(API_BASE_URL));
 
   if (isBackendRequest) {
     const token = await auth.currentUser?.getIdToken();
@@ -93,8 +95,13 @@ window.fetch = async (...args) => {
     }
     plainHeaders["X-Learning-Language"] = currentLang;
 
-    // Inyectar también ?idioma= en la URL si no está presente
+    // Resolver prefijo VITE_API_URL en producción si la ruta es relativa
     let finalUrl = urlString;
+    if (typeof url === "string" && finalUrl.startsWith("/") && API_BASE_URL) {
+      finalUrl = `${API_BASE_URL}${finalUrl}`;
+    }
+
+    // Inyectar también ?idioma= en la URL si no está presente
     if (typeof url === "string" && !finalUrl.includes("idioma=")) {
       const sep = finalUrl.includes("?") ? "&" : "?";
       finalUrl = `${finalUrl}${sep}idioma=${currentLang}`;

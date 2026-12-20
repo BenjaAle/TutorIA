@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Speech, Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "../context/LanguageContext";
+import { resolveBackendUrl } from "../lib/api";
 
 interface Fonema {
   id: string;
@@ -89,7 +90,7 @@ export default function FoneticaPage() {
 
     // Ruta donde el backend sirve los audios estáticos según el idioma
     const folder = language === "pt" ? "fonemas_pt" : "fonemas";
-    const url = `/static/audios/${folder}/${f.id}.mp3`;
+    const url = resolveBackendUrl(`/static/audios/${folder}/${f.id}.mp3`);
     const audio = new Audio(url);
     (window as any).currentFoneticaAudio = audio;
     audio
