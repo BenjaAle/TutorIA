@@ -410,7 +410,7 @@ export default function AnkiCardPreview({
                             type="button"
                             onClick={() => reproducirAudioPreview(textoTarget)}
                             className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-foreground transition-colors cursor-pointer"
-                            title="Escuchar ejemplo (voz del navegador)"
+                            title="Escuchar ejemplo"
                           >
                             <Volume2
                               className="size-3 text-primary"

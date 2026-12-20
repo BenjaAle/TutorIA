@@ -28,10 +28,21 @@ class OracionClozePropuesta(BaseModel):
     palabra_oculta: str = Field(
         description="Palabra o colocación exacta de la oración que el estudiante debe completar en el ejercicio"
     )
+    ipa: Optional[str] = Field(
+        default="",
+        description="Transcripción fonética IPA precisa de toda la oración (General American en-US rótico para inglés, o pt-BR para portugués de Brasil)",
+    )
     pista: Optional[str] = Field(
         default="",
         description="Pista breve opcional en español sobre el significado o categoría gramatical",
     )
+
+
+class RegistrarRepasoClozeRequest(BaseModel):
+    pistas_usadas: int = 0
+    total_letras: int = 1
+    errores: int = 0
+    vio_respuesta: bool = False
 
 
 class CartaPropuesta(BaseModel):

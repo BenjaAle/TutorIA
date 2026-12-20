@@ -180,6 +180,20 @@ def iniciar_bd():
         except sqlite3.OperationalError:
             pass
 
+    # Columnas mini-SRS e IPA para ejercicios Cloze
+    for col_def in [
+        "ipa TEXT DEFAULT ''",
+        "nivel_srs INTEGER DEFAULT 0",
+        "aciertos INTEGER DEFAULT 0",
+        "fallos INTEGER DEFAULT 0",
+        "ultimo_repaso TEXT",
+        "proximo_repaso TEXT",
+    ]:
+        try:
+            c.execute(f"ALTER TABLE oraciones_cloze ADD COLUMN {col_def}")
+        except sqlite3.OperationalError:
+            pass
+
     # Tabla para registrar frases de historias o cloze descartadas por el usuario en Shadowing
     c.execute(
         """CREATE TABLE IF NOT EXISTS shadowing_descartados (

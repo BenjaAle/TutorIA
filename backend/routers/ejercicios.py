@@ -1,5 +1,6 @@
 import json
 import random
+from datetime import datetime, timedelta
 
 # pyrefly: ignore [missing-import]
 from fastapi import APIRouter, Depends
@@ -15,14 +16,26 @@ from config import (
 from languages import get_current_language
 from database import get_db
 from db_models import OracionCloze
-from models import OracionClozePropuesta
+from models import OracionClozePropuesta, RegistrarRepasoClozeRequest
 
 router = APIRouter(prefix="/ejercicios", tags=["Ejercicios"])
+
+INTERVALOS_SRS_DIAS = [1, 3, 7, 15, 30, 60]
+
+
+def _es_pendiente_hoy(fila: OracionCloze, ahora_iso: str) -> bool:
+    if not fila.proximo_repaso:
+        return True
+    return fila.proximo_repaso <= ahora_iso
 
 
 @router.get("/cloze")
 def obtener_oraciones_cloze(
     origen: str = "anki",
+    modo: str = "para_hoy",
+    limite: int = 10,
+    offset: int = 0,
+    q: str = "",
     user_id: str = Depends(get_current_user),
     idioma: str = Depends(get_current_language),
     db: Session = Depends(get_db),
@@ -38,15 +51,155 @@ def obtener_oraciones_cloze(
             OracionCloze.origen == origen,
             cond_idioma,
         )
-        filas = db.scalars(stmt).all()
+        todas = list(db.scalars(stmt).all())
 
-        if not filas:
-            return {"oraciones": []}
+        ahora_iso = datetime.now().isoformat(timespec="seconds")
+        total = len(todas)
+        pendientes_hoy = [f for f in todas if _es_pendiente_hoy(f, ahora_iso)]
+        dificiles = [f for f in todas if (f.fallos or 0) > 0]
 
-        oraciones = [f.to_dict() for f in filas]
-        return {"oraciones": oraciones}
+        total_para_hoy = len(pendientes_hoy)
+        total_dificiles = len(dificiles)
+
+        if not todas:
+            return {
+                "oraciones": [],
+                "total": 0,
+                "total_para_hoy": 0,
+                "total_dificiles": 0,
+                "has_more": False,
+            }
+
+        limite_seguro = max(1, min(limite, 100)) if limite > 0 else 10
+        offset_seguro = max(0, offset)
+        has_more = False
+
+        if modo == "para_hoy":
+            # Prioridad: 1) difíciles pendientes (fallos > 0 y nivel 0), 2) vencidos más antiguos, 3) nuevos (más recientes primero)
+            def clave_prioridad(f: OracionCloze):
+                fallos = f.fallos or 0
+                nivel = f.nivel_srs or 0
+                if fallos > 0 and nivel == 0:
+                    return (0, -fallos, f.proximo_repaso or "", -f.id)
+                if f.proximo_repaso:
+                    return (1, 0, f.proximo_repaso, -f.id)
+                return (2, 0, "", -f.id)
+
+            pendientes_hoy.sort(key=clave_prioridad)
+            seleccionadas = pendientes_hoy[:limite_seguro]
+        elif modo == "recientes":
+            ordenadas = sorted(todas, key=lambda f: f.id, reverse=True)
+            seleccionadas = ordenadas[:limite_seguro]
+        elif modo == "dificiles":
+            dificiles.sort(
+                key=lambda f: (-(f.fallos or 0), f.nivel_srs or 0, -f.id)
+            )
+            seleccionadas = dificiles[:limite_seguro]
+        elif modo == "aleatorio":
+            mezcladas = list(todas)
+            random.shuffle(mezcladas)
+            seleccionadas = mezcladas[:limite_seguro]
+        elif modo == "todos":
+            filtradas = sorted(todas, key=lambda f: f.id, reverse=True)
+            termino = (q or "").strip().lower()
+            if termino:
+                filtradas = [
+                    f
+                    for f in filtradas
+                    if termino in (f.ingles or "").lower()
+                    or termino in (f.espanol or "").lower()
+                    or termino in (f.palabra_oculta or "").lower()
+                ]
+            seleccionadas = filtradas[offset_seguro : offset_seguro + limite_seguro]
+            has_more = (offset_seguro + len(seleccionadas)) < len(filtradas)
+        else:
+            ordenadas = sorted(todas, key=lambda f: f.id, reverse=True)
+            seleccionadas = ordenadas[:limite_seguro]
+
+        return {
+            "oraciones": [f.to_dict() for f in seleccionadas],
+            "total": total,
+            "total_para_hoy": total_para_hoy,
+            "total_dificiles": total_dificiles,
+            "has_more": has_more,
+        }
     except Exception as e:
         return {"error": f"Error obteniendo oraciones: {str(e)}"}
+
+
+@router.post("/cloze/{oracion_id}/registrar_repaso")
+def registrar_repaso_cloze(
+    oracion_id: int,
+    payload: RegistrarRepasoClozeRequest,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Registra silenciosamente el resultado de un ejercicio Cloze evaluando pistas, errores y respuesta revelada."""
+    try:
+        stmt = select(OracionCloze).where(
+            OracionCloze.id == oracion_id,
+            OracionCloze.user_id == user_id,
+        )
+        ejercicio = db.scalars(stmt).first()
+        if not ejercicio:
+            return {"error": "Ejercicio no encontrado"}
+
+        ahora = datetime.now()
+        ahora_iso = ahora.isoformat(timespec="seconds")
+
+        pistas = max(0, payload.pistas_usadas)
+        total_letras = max(1, payload.total_letras)
+        errores = max(0, payload.errores)
+        vio_respuesta = bool(payload.vio_respuesta)
+        ratio_pistas = pistas / total_letras
+
+        nivel_actual = ejercicio.nivel_srs or 0
+        aciertos_actual = ejercicio.aciertos or 0
+        fallos_actual = ejercicio.fallos or 0
+
+        necesita_refuerzo = False
+
+        if vio_respuesta or ratio_pistas >= 0.7:
+            # Respuesta revelada o casi completada a base de pistas: reiniciar prioridad
+            ejercicio.nivel_srs = 0
+            ejercicio.fallos = fallos_actual + 1
+            ejercicio.proximo_repaso = ahora_iso
+            necesita_refuerzo = True
+        elif (pistas >= 2 and ratio_pistas > 0.25) or errores >= 2:
+            # Dependió de varias pistas o cometió varios fallos: reforzar pronto
+            ejercicio.nivel_srs = max(0, nivel_actual - 1)
+            ejercicio.fallos = fallos_actual + 1
+            ejercicio.proximo_repaso = ahora_iso
+            necesita_refuerzo = True
+        elif pistas > 0 or errores > 0:
+            # Ayuda leve (1 pista para destrabarse o 1 desliz): no sube de nivel, vuelve mañana
+            ejercicio.nivel_srs = nivel_actual
+            ejercicio.aciertos = aciertos_actual + 1
+            ejercicio.proximo_repaso = (ahora + timedelta(days=1)).isoformat(
+                timespec="seconds"
+            )
+            necesita_refuerzo = False
+        else:
+            # Limpio: 0 pistas y 0 errores -> sube de nivel y se espacia
+            nuevo_nivel = min(len(INTERVALOS_SRS_DIAS), nivel_actual + 1)
+            dias = INTERVALOS_SRS_DIAS[nuevo_nivel - 1]
+            ejercicio.nivel_srs = nuevo_nivel
+            ejercicio.aciertos = aciertos_actual + 1
+            ejercicio.proximo_repaso = (ahora + timedelta(days=dias)).isoformat(
+                timespec="seconds"
+            )
+            necesita_refuerzo = False
+
+        ejercicio.ultimo_repaso = ahora_iso
+        db.commit()
+
+        return {
+            "exito": True,
+            "necesita_refuerzo": necesita_refuerzo,
+        }
+    except Exception as e:
+        db.rollback()
+        return {"error": f"Error registrando repaso: {str(e)}"}
 
 
 @router.post("/generar_cloze")
@@ -89,7 +242,8 @@ def generar_cloze_con_ia(
             - A "palabra_oculta" DEVE existir textualmente dentro da frase "ingles". Nunca use colchetes aqui.
 
             REGRA 3:
-            - Em "espanhol": Forneça a tradução natural completa para o espanhol.
+            - Em "espanol": Forneça a tradução natural completa para o espanhol.
+            - Em "ipa": Forneça a transcrição fonética IPA precisa de toda a frase em português do Brasil (pt-BR).
             - Em "pista": Inclua uma dica breve em espanhol (ex: "Preposição de lugar", "Verbo irregular no pretérito", "Expressão idiomática brasileira").
             """
             fallback_hist = "O aluno ingressou na plataforma para aprender português do Brasil. Crie frases úteis nível B1 com expressões cotidianas brasileiras."
@@ -109,6 +263,7 @@ def generar_cloze_con_ia(
 
             REGLA 3:
             - En "espanol": Provee la traducción natural completa al español.
+            - En "ipa": Proporciona la transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US, rótico con /r/ pronunciada, /ɑː/ en vez de /ɒ/, /oʊ/ en vez de /əʊ/; nunca británico RP) de toda la oración.
             - En "pista": Incluye una pista breve en español (ej: "Preposición de tiempo", "Verbo irregular en pasado", "Phrasal verb: descubrir").
             """
             fallback_hist = "El alumno ingresó a la plataforma por primera vez. Haz unas oraciones útiles nivel B1."
@@ -160,6 +315,7 @@ def generar_cloze_con_ia(
                 .replace("]", "")
                 .strip()
             )
+            ipa = str(oracion.get("ipa", "")).strip()
             if ingles and espanol:
                 nueva_oracion = OracionCloze(
                     ingles=ingles,
@@ -168,6 +324,7 @@ def generar_cloze_con_ia(
                     chat_id=0,
                     origen="ia",
                     palabra_oculta=palabra_oculta,
+                    ipa=ipa,
                     idioma=idioma,
                 )
                 db.add(nueva_oracion)

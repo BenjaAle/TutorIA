@@ -14,8 +14,14 @@ class OracionCloze(Base):
     chat_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     origen: Mapped[str] = mapped_column(String, nullable=False, default="anki")
     palabra_oculta: Mapped[str] = mapped_column(String, nullable=False, default="")
+    ipa: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
     mejor_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     idioma: Mapped[str] = mapped_column(String, nullable=False, default="en", index=True)
+    nivel_srs: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    aciertos: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    fallos: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    ultimo_repaso: Mapped[str | None] = mapped_column(String, nullable=True)
+    proximo_repaso: Mapped[str | None] = mapped_column(String, nullable=True)
 
     def to_dict(self) -> dict:
         """Serializa el modelo a un diccionario compatible con las respuestas JSON esperadas por el frontend."""
@@ -27,8 +33,14 @@ class OracionCloze(Base):
             "chat_id": self.chat_id,
             "origen": self.origen,
             "palabra_oculta": self.palabra_oculta,
+            "ipa": self.ipa or "",
             "mejor_score": self.mejor_score,
             "idioma": self.idioma,
+            "nivel_srs": self.nivel_srs or 0,
+            "aciertos": self.aciertos or 0,
+            "fallos": self.fallos or 0,
+            "ultimo_repaso": self.ultimo_repaso,
+            "proximo_repaso": self.proximo_repaso,
         }
 
 

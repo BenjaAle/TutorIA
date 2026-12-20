@@ -1076,6 +1076,7 @@ async def inyectar_cartas(
                                 "anki",
                                 palabra_oculta,
                                 carta_idioma,
+                                oracion_ipa,
                             )
                         )
                     except Exception as e:
@@ -1170,7 +1171,7 @@ async def inyectar_cartas(
         for oracion in cloze_inserts:
             try:
                 c.execute(
-                    "INSERT INTO oraciones_cloze (ingles, espanol, user_id, chat_id, origen, palabra_oculta, idioma) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO oraciones_cloze (ingles, espanol, user_id, chat_id, origen, palabra_oculta, idioma, ipa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     oracion,
                 )
             except Exception as e:
@@ -1457,6 +1458,7 @@ async def exportar_apkg(
                                     "anki",
                                     palabra_oculta,
                                     c_lang,
+                                    oracion_ipa,
                                 )
                             )
                         except Exception as e:
@@ -1535,7 +1537,7 @@ async def exportar_apkg(
         for oracion in cloze_inserts:
             try:
                 c.execute(
-                    "INSERT INTO oraciones_cloze (ingles, espanol, user_id, chat_id, origen, palabra_oculta, idioma) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO oraciones_cloze (ingles, espanol, user_id, chat_id, origen, palabra_oculta, idioma, ipa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     oracion,
                 )
             except Exception as e:
