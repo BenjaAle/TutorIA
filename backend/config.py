@@ -103,6 +103,36 @@ async def subir_audio_cloudinary(
     return str(resultado.get("secure_url", "")).strip()
 
 
+async def subir_bytes_audio_cloudinary(
+    audio_bytes: bytes,
+    ext: str,
+    folder: str,
+    public_id: str,
+) -> str:
+    """Guarda bytes de audio en un archivo temporal, los sube a Cloudinary y borra el temporal."""
+    if not audio_bytes:
+        return ""
+
+    ext_limpia = (ext or "webm").lstrip(".").lower()
+    fd, temp_path = tempfile.mkstemp(suffix=f".{ext_limpia}")
+    os.close(fd)
+    try:
+        with open(temp_path, "wb") as f:
+            f.write(audio_bytes)
+        return await subir_audio_cloudinary(
+            temp_path, folder=folder, public_id=public_id
+        )
+    except Exception as e:
+        print(f"Aviso: Fallo subiendo bytes de audio a Cloudinary ({public_id}): {str(e)}")
+        return ""
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+
+
 async def generar_y_subir_audio_cloudinary(
     texto: str,
     folder: str,

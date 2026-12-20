@@ -11,7 +11,13 @@ from google.genai import types
 from sqlalchemy import delete, select, or_
 from sqlalchemy.orm import Session
 
-from config import GEMINI_MODEL, client, generar_audio, get_current_user
+from config import (
+    GEMINI_MODEL,
+    client,
+    generar_y_subir_audio_cloudinary,
+    eliminar_audio_cloudinary,
+    get_current_user,
+)
 from languages import get_current_language
 from database import get_db
 from db_models import (
@@ -61,26 +67,9 @@ async def evaluar_shadowing(
                 detail="El audio grabado es demasiado corto o está vacío.",
             )
 
-        # Detectar extensión
+        # Preparar multimodal part en memoria (el frontend reproduce el audio del usuario desde su Blob local)
         content_type = audio.content_type or "audio/webm"
-        ext = "webm"
-        if "mp4" in content_type:
-            ext = "mp4"
-        elif "wav" in content_type:
-            ext = "wav"
-        elif "ogg" in content_type:
-            ext = "ogg"
-        elif "mp3" in content_type or "mpeg" in content_type:
-            ext = "mp3"
-
-        nombre_archivo = f"user_{uuid.uuid4().hex}.{ext}"
-        ruta_archivo = os.path.join(SHADOWING_AUDIO_DIR, nombre_archivo)
-        with open(ruta_archivo, "wb") as f:
-            f.write(audio_bytes)
-
-        ruta_relativa_audio = f"/static/audios/shadowing/{nombre_archivo}"
-
-        # Preparar multimodal part
+        ruta_relativa_audio = ""
         part_audio = types.Part.from_bytes(data=audio_bytes, mime_type=content_type)
 
         if idioma == "pt":
@@ -548,21 +537,26 @@ async def generar_frases_shadowing(
                 .strip()
             )
 
-        # Generar audios con Edge-TTS concurrentemente
-        tareas_audio = []
-        rutas_relativas = []
+        # Generar audios con Edge-TTS y subirlos concurrentemente a Cloudinary
         sesion_id = uuid.uuid4().hex[:8]
+        tareas_audio = [
+            generar_y_subir_audio_cloudinary(
+                item.get("en", "").strip(),
+                folder="tutoria/shadowing/ia",
+                public_id=f"shadow_ia_{sesion_id}_{idx}",
+                idioma=idioma,
+            )
+            for idx, item in enumerate(frases_data)
+        ]
 
-        for idx, item in enumerate(frases_data):
-            texto_en = item.get("en", "").strip()
-            archivo_audio = f"shadow_ia_{sesion_id}_{idx}.mp3"
-            ruta_fisica = os.path.join(SHADOWING_AUDIO_DIR, archivo_audio)
-            ruta_rel = f"/static/audios/shadowing/{archivo_audio}"
-            rutas_relativas.append(ruta_rel)
-            tareas_audio.append(generar_audio(texto_en, ruta_fisica, idioma=idioma))
-
-        if tareas_audio:
+        resultados_audio = (
             await asyncio.gather(*tareas_audio, return_exceptions=True)
+            if tareas_audio
+            else []
+        )
+        rutas_relativas = [
+            res if isinstance(res, str) else "" for res in resultados_audio
+        ]
 
         # Guardar en SQLite persistentemente
         fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -655,14 +649,17 @@ def eliminar_frase_shadowing_ia(
                 detail="Frase no encontrada",
             )
 
-        # Borrar audio físico si existe
+        # Borrar audio en Cloudinary o físico local heredado si existe
         if frase.audio:
-            ruta_local = frase.audio.lstrip("/").replace("/", os.sep)
-            if os.path.exists(ruta_local):
-                try:
-                    os.remove(ruta_local)
-                except Exception:
-                    pass
+            if "res.cloudinary.com" in frase.audio:
+                eliminar_audio_cloudinary(frase.audio)
+            else:
+                ruta_local = frase.audio.lstrip("/").replace("/", os.sep)
+                if os.path.exists(ruta_local):
+                    try:
+                        os.remove(ruta_local)
+                    except Exception:
+                        pass
 
         db.delete(frase)
         db.commit()
@@ -684,20 +681,25 @@ async def sintetizar_frase_shadowing(
     idioma: str = Depends(get_current_language),
 ):
     """
-    Sintetiza audio bajo demanda con Edge-TTS para cualquier frase que no tenga audio previo,
-    usando la voz del idioma actual.
+    Sintetiza audio bajo demanda con Edge-TTS para cualquier frase que no tenga audio previo
+    y lo aloja en Cloudinary usando la voz del idioma actual.
     """
     texto = payload.texto.strip()
     if not texto:
         raise HTTPException(status_code=400, detail="Texto vacío")
 
     h = hashlib.md5(f"{idioma}_{texto}".encode("utf-8")).hexdigest()[:12]
-    archivo_audio = f"tts_{idioma}_{h}.mp3"
-    ruta_fisica = os.path.join(SHADOWING_AUDIO_DIR, archivo_audio)
-    ruta_rel = f"/static/audios/shadowing/{archivo_audio}"
+    audio_url = await generar_y_subir_audio_cloudinary(
+        texto,
+        folder="tutoria/shadowing/tts",
+        public_id=f"tts_{idioma}_{h}",
+        idioma=idioma,
+    )
+    if not audio_url:
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo sintetizar o subir el audio a Cloudinary",
+        )
 
-    if not os.path.exists(ruta_fisica):
-        await generar_audio(texto, ruta_fisica, idioma=idioma)
-
-    return {"audio": ruta_rel}
+    return {"audio": audio_url}
 
