@@ -54,19 +54,102 @@
   * {
     @apply border-border;
   }
+
+  /* Ocultar barras de scroll nativas en toda la app manteniendo el scroll funcional */
+  html,
+  body,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
   body {
     @apply bg-background text-foreground;
   }
 }
 
 @layer utilities {
-  /* Hide scrollbar for Chrome, Safari and Opera */
-  .scrollbar-hide::-webkit-scrollbar {
-    display: none;
+  /* Clases de utilidad explícitas */
+  .scrollbar-hide::-webkit-scrollbar,
+  .no-scrollbar::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
-  /* Hide scrollbar for IE, Edge and Firefox */
-  .scrollbar-hide {
-    -ms-overflow-style: none; /* IE and Edge */
-    scrollbar-width: none; /* Firefox */
+  .scrollbar-hide,
+  .no-scrollbar {
+    -ms-overflow-style: none !important;
+    scrollbar-width: none !important;
   }
+}
+
+/* Animación de éxito para el modal de Anki (cajita verde + tic dibujado) */
+@keyframes ankiSuccessPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ankiCircleDraw {
+  0% {
+    stroke-dashoffset: 166;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ankiCheckDraw {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ankiRingPulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+.anki-success-card {
+  animation: ankiSuccessPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anki-check-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: ankiCircleDraw 0.45s cubic-bezier(0.65, 0, 0.45, 1) 0.1s forwards;
+}
+
+.anki-check-mark {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: ankiCheckDraw 0.32s cubic-bezier(0.65, 0, 0.45, 1) 0.42s forwards;
+}
+
+.anki-check-ring {
+  animation: ankiRingPulse 0.85s ease-out 0.35s forwards;
 }

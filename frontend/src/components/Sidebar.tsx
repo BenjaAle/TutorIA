@@ -15,10 +15,13 @@ import {
   LogOut,
   Sun,
   Moon,
+  Mic,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { auth } from "../firebase";
 import { useTheme } from "../hooks/useTheme";
+import { useLanguage } from "../context/LanguageContext";
+import LanguageSelector from "./LanguageSelector";
 
 // Los chats tienen id y titulo
 interface Chat {
@@ -40,6 +43,7 @@ export const sections = [
   { href: "/historias", label: "Historias", icon: BookOpen },
   { href: "/cloze", label: "Cloze", icon: TextCursorInput },
   { href: "/fonetica", label: "Fonética", icon: Speech },
+  { href: "/speaking", label: "Speaking", icon: Mic },
 ];
 
 export default function Sidebar({
@@ -84,10 +88,12 @@ export default function Sidebar({
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [tituloEditado, setTituloEditado] = useState("");
 
+  const { language } = useLanguage();
+
   // 3. funcion para cargar los chats cuando el componente aparece en pantalla
   const cargarChats = async () => {
     try {
-      const res = await fetch("/chats");
+      const res = await fetch(`/chats?idioma=${language}`);
       const data = await res.json(); // lo transformo a json
       setChats(data); // Actualizo el estado de los chats con la data
     } catch (error) {
@@ -95,19 +101,15 @@ export default function Sidebar({
     }
   };
 
-  // useEffect le dice a React "Haz esto después de dibujar el componente en pantalla"
-  // se usa [] para que solo se ejecute una vez (cuando aparece el componente), y no cada vez que se redibuja
-  // si la variable que está dentro del arreglo cambia, se vuelve a ejecutar el useEffect, en este caso, no hay variables
-  // Los useEffect siempre se ejecutan después de que el componente se dibuja en pantalla
   useEffect(() => {
     cargarChats();
-  }, []);
+  }, [language]);
 
   // 4. Funciones de interacción con FastAPI: crear, eliminar y guardar edición de chats
   const crearChat = async () => {
     if (!nuevoTitulo.trim()) return; // si el titulo está vacío (solo espacios), no hago nada
 
-    await fetch("/crear_chat", {
+    await fetch(`/crear_chat?idioma=${language}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ titulo: nuevoTitulo }),
@@ -169,7 +171,7 @@ export default function Sidebar({
           isMobileOpen ? "translate-x-0 w-72" : "-translate-x-full",
         )}
       >
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-5">
           <Link
             to="/"
             className="px-2 font-serif text-2xl font-semibold italic text-primary"
@@ -180,6 +182,11 @@ export default function Sidebar({
           <button className="md:hidden" onClick={() => setIsMobileOpen(false)}>
             <X size={24} className="text-muted-foreground" />
           </button>
+        </div>
+
+        {/* Selector Global de Idioma */}
+        <div className="mb-6 px-1">
+          <LanguageSelector />
         </div>
 
         <nav

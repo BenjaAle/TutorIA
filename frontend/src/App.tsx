@@ -14,6 +14,7 @@ import HistoriasPage from "./pages/HistoriasPage.tsx";
 import FoneticaPage from "./pages/FoneticaPage.tsx";
 import ClozePage from "./pages/ClozePage.tsx";
 import HomePage from "./pages/HomePage.tsx";
+import SpeakingPage from "./pages/SpeakingPage.tsx";
 import { Loader2 } from "lucide-react";
 
 // Variable que pasa al navegador y guarda el id del ultimo chat seleccionado
@@ -51,34 +52,83 @@ import type { User } from "firebase/auth";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebase";
 import { Login } from "./components/Login";
+import { LanguageProvider } from "./context/LanguageContext";
 
-// Interceptar fetch GLOBAL para enviar token en Headers siempre (SOLO a nuestro backend)
+// Interceptar fetch GLOBAL para enviar token y el idioma activo en Headers y URL siempre (SOLO a nuestro backend)
 const originalFetch = window.fetch;
 window.fetch = async (...args) => {
   const [url, config] = args;
 
-  // Solo inyectar Token si la request va hacia nuestro backend (rutas relativas que Vite redirecciona)
+  // Solo inyectar si la request va hacia nuestro backend (rutas relativas o backend local)
   // Ignorar requests a otros dominios (ej. Firebase identitytoolkit, gstatic, pexels)
   const urlString =
     typeof url === "string" ? url : url instanceof Request ? url.url : "";
   const isBackendRequest =
-    urlString.startsWith("/") || urlString.startsWith("http://127.0.0.1");
+    urlString.startsWith("/") ||
+    urlString.startsWith("http://127.0.0.1") ||
+    urlString.startsWith("http://localhost");
 
   if (isBackendRequest) {
     const token = await auth.currentUser?.getIdToken();
-    if (token) {
-      if (config) {
-        config.headers = {
-          ...config.headers,
-          Authorization: `Bearer ${token}`,
-        };
+    const currentLang = localStorage.getItem("app_learning_language") || "en";
+
+    // Normalizar Headers a objeto plano limpio
+    const plainHeaders: Record<string, string> = {};
+    if (config?.headers) {
+      if (config.headers instanceof Headers) {
+        config.headers.forEach((val, key) => {
+          plainHeaders[key] = val;
+        });
+      } else if (Array.isArray(config.headers)) {
+        config.headers.forEach(([key, val]) => {
+          plainHeaders[key] = val;
+        });
       } else {
-        args[1] = { headers: { Authorization: `Bearer ${token}` } };
+        Object.assign(plainHeaders, config.headers);
       }
     }
+
+    if (token) {
+      plainHeaders["Authorization"] = `Bearer ${token}`;
+    }
+    plainHeaders["X-Learning-Language"] = currentLang;
+
+    // Inyectar también ?idioma= en la URL si no está presente
+    let finalUrl = urlString;
+    if (typeof url === "string" && !finalUrl.includes("idioma=")) {
+      const sep = finalUrl.includes("?") ? "&" : "?";
+      finalUrl = `${finalUrl}${sep}idioma=${currentLang}`;
+    }
+
+    const newConfig: RequestInit = {
+      ...(config || {}),
+      headers: plainHeaders,
+    };
+
+    return originalFetch.call(window, finalUrl, newConfig);
   }
   return originalFetch(...args);
 };
+
+function MainLayout({
+  selectedChatId,
+  onSelectChat,
+  children,
+}: {
+  selectedChatId: number | null;
+  onSelectChat: (chatId: number | null) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-dvh w-full overflow-hidden bg-background font-sans">
+      <Sidebar selectedChatId={selectedChatId} onSelectChat={onSelectChat} />
+
+      <main className="flex-1 overflow-y-auto relative flex flex-col">
+        {children}
+      </main>
+    </div>
+  );
+}
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -108,6 +158,19 @@ function App() {
     window.localStorage.setItem(CHAT_STORAGE_KEY, String(selectedChatId));
   }, [selectedChatId]);
 
+  // Limpiar el chat activo únicamente cuando el usuario cambia de idioma
+  useEffect(() => {
+    const handleLanguageChange = () => {
+      setSelectedChatId(null);
+    };
+    window.addEventListener("learning-language-changed", handleLanguageChange);
+    return () =>
+      window.removeEventListener(
+        "learning-language-changed",
+        handleLanguageChange,
+      );
+  }, []);
+
   if (loading) {
     return (
       <div className="flex h-dvh w-full flex-col items-center justify-center bg-background text-muted-foreground gap-3 font-sans">
@@ -122,68 +185,77 @@ function App() {
     return <Login />;
   }
 
-  const MainLayout = ({ children }: { children: React.ReactNode }) => (
-    <div className="flex h-dvh w-full overflow-hidden bg-background font-sans">
-      <Sidebar
-        selectedChatId={selectedChatId}
-        // Aqui le paso la funcion setSelectedChatId al Sidebar para que pueda seleccionar un chat
-        // Se lo paso como prop (le estoy pasando los 2 elementos que pide el props del componente Sidebar)
-        onSelectChat={setSelectedChatId}
-      />
-
-      <main className="flex-1 overflow-y-auto relative flex flex-col">
-        {children}
-      </main>
-    </div>
-  );
-
   return (
-    //BrowserRouter es el componente que permite la navegación entre páginas en React
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <MainLayout>
-              <HomePage />
-            </MainLayout>
-          }
-        />
-        <Route
-          path="/chats"
-          element={
-            <MainLayout>
-              {/*Renderiza el chat guardado en el localStorage*/}
-              <ChatPage selectedChatId={selectedChatId} />
-            </MainLayout>
-          }
-        />
-        <Route
-          path="/chat/:chatId"
-          element={<ChatRouteSync onSelectChat={setSelectedChatId} />}
-        />
+    <LanguageProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <MainLayout
+                selectedChatId={selectedChatId}
+                onSelectChat={setSelectedChatId}
+              >
+                <HomePage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/chats"
+            element={
+              <MainLayout
+                selectedChatId={selectedChatId}
+                onSelectChat={setSelectedChatId}
+              >
+                {/*Renderiza el chat guardado en el localStorage*/}
+                <ChatPage selectedChatId={selectedChatId} />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/chat/:chatId"
+            element={<ChatRouteSync onSelectChat={setSelectedChatId} />}
+          />
 
-        <Route path="/historias" element={<HistoriasPage />} />
+          <Route path="/historias" element={<HistoriasPage />} />
 
-        <Route
-          path="/fonetica"
-          element={
-            <MainLayout>
-              <FoneticaPage />
-            </MainLayout>
-          }
-        />
-        <Route
-          path="/cloze"
-          element={
-            <MainLayout>
-              <ClozePage />
-            </MainLayout>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+          <Route
+            path="/fonetica"
+            element={
+              <MainLayout
+                selectedChatId={selectedChatId}
+                onSelectChat={setSelectedChatId}
+              >
+                <FoneticaPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/cloze"
+            element={
+              <MainLayout
+                selectedChatId={selectedChatId}
+                onSelectChat={setSelectedChatId}
+              >
+                <ClozePage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/speaking"
+            element={
+              <MainLayout
+                selectedChatId={selectedChatId}
+                onSelectChat={setSelectedChatId}
+              >
+                <SpeakingPage />
+              </MainLayout>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </LanguageProvider>
   );
 }
 

@@ -1,0 +1,140 @@
+[
+  {
+    "id": "rotina_diaria",
+    "categoria": "Casual & Vida Diária",
+    "nivel": "A2 - B1",
+    "titulo": "Minha Rotina Diária",
+    "pregunta": "Como é a sua rotina diária típica de segunda a sexta? Qual é o momento do dia que você mais gosta e por quê?",
+    "puntos_guia": [
+      "A que horas você costuma acordar e o que faz logo de manhã?",
+      "Como é o seu trajeto ou trabalho/estudo durante o dia?",
+      "O que você faz para relaxar no final da tarde ou à noite?",
+      "Qual é a sua parte favorita do dia?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "acordar cedo / madrugar", "es": "madrugar / levantarse temprano", "tipo": "expressão"},
+      {"en": "tomar um cafezinho", "es": "tomar un cafecito", "tipo": "colocação"},
+      {"en": "pegar trânsito", "es": "encontrarse con tráfico / atasco", "tipo": "colocação"},
+      {"en": "tirar um tempinho", "es": "hacerse un tiempo", "tipo": "expressão"},
+      {"en": "recarregar as energias", "es": "recargar pilas / energías", "tipo": "colocação"},
+      {"en": "bater ponto", "es": "fichar / marcar la entrada o salida laboral", "tipo": "expressão"},
+      {"en": "fazer um lanche", "es": "merendar o comer algo rápido", "tipo": "colocação"},
+      {"en": "desacelerar", "es": "bajar el ritmo / desconectar", "tipo": "verbo"}
+    ],
+    "duracion_recomendada": "45 - 60 seg"
+  },
+  {
+    "id": "cidade_natal",
+    "categoria": "Casual & Vida Diária",
+    "nivel": "A2 - B1",
+    "titulo": "Minha Cidade ou Bairro",
+    "pregunta": "Fale sobre o lugar onde você mora atualmente. O que ele tem de mais interessante e o que você gostaria que melhorasse?",
+    "puntos_guia": [
+      "Onde fica a sua cidade e como ela é (tranquila, agitada, arborizada)?",
+      "Quais são os lugares ou pontos turísticos que você mais recomenda?",
+      "O que as pessoas costumam fazer nos fins de semana por aí?",
+      "Se pudesse mudar algo na sua cidade, o que seria?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "cidade movimentada", "es": "ciudad bulliciosa / concurrida", "tipo": "colocação"},
+      {"en": "bairro tranquilo", "es": "barrio apacible / calmado", "tipo": "colocação"},
+      {"en": "espaço verde / praça", "es": "zona verde / parque", "tipo": "substantivo"},
+      {"en": "dar uma volta / caminhar", "es": "dar una vuelta / pasear", "tipo": "expressão"},
+      {"en": "pontos turísticos", "es": "lugares turísticos emblemáticos", "tipo": "substantivo"},
+      {"en": "qualidade de vida", "es": "calidad de vida", "tipo": "colocação"},
+      {"en": "custo de vida", "es": "costo de vida", "tipo": "colocação"}
+    ],
+    "duracion_recomendada": "45 - 60 seg"
+  },
+  {
+    "id": "viagens_brasil",
+    "categoria": "Viagens & Experiências",
+    "nivel": "B1 - B2",
+    "titulo": "Viagens e Lugares Inesquecíveis",
+    "pregunta": "Conte sobre uma viagem especial que você já fez ou sobre algum lugar do Brasil que você sonha em conhecer. O que mais te marcou?",
+    "puntos_guia": [
+      "Para onde você viajou e com quem foi?",
+      "Que experiências, paisagens ou comidas foram inesquecíveis?",
+      "Aconteceu algum imprevisto ou situação engraçada?",
+      "Que conselho você daria para quem quer visitar esse lugar?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "pegar a estrada", "es": "ponerse en marcha / salir a la ruta", "tipo": "expressão"},
+      {"en": "paisagem de tirar o fôlego", "es": "paisaje impresionante / que quita el aliento", "tipo": "expressão"},
+      {"en": "curtir a praia", "es": "disfrutar de la playa", "tipo": "colocação"},
+      {"en": "fugir da rotina", "es": "escapar de la rutina", "tipo": "colocação"},
+      {"en": "hospitalidade calorosa", "es": "hospitalidad cálida", "tipo": "colocação"},
+      {"en": "sair do roteiro tradicional", "es": "salirse de la ruta típica", "tipo": "expressão"},
+      {"en": "guardar na memória", "es": "guardar en el recuerdo", "tipo": "expressão"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "gastronomia_comida",
+    "categoria": "Cultura & Lazer",
+    "nivel": "A2 - B1",
+    "titulo": "Comida Típica e Sabores",
+    "pregunta": "Qual é a sua relação com a culinária? Você gosta de cozinhar ou prefere comer fora? Quais pratos ou comidas típicas você adora?",
+    "puntos_guia": [
+      "Você costuma cozinhar em casa ou prefere pedir delivery?",
+      "Qual é o seu prato favorito da culinária brasileira ou mundial?",
+      "Existe alguma comida que você nunca comeria ou não gosta de jeito nenhum?",
+      "Como são os almoços em família ou com amigos para você?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "comida caseira", "es": "comida casera", "tipo": "colocação"},
+      {"en": "dar água na boca", "es": "hacerse la boca agua", "tipo": "expressão"},
+      {"en": "um prato bem servido", "es": "un plato abundante", "tipo": "colocação"},
+      {"en": "temperos frescos", "es": "condimentos / hierbas frescas", "tipo": "substantivo"},
+      {"en": "almoço de domingo", "es": "almuerzo de domingo", "tipo": "expressão"},
+      {"en": "experimentar pratos novos", "es": "probar comidas nuevas", "tipo": "colocação"},
+      {"en": "comer fora", "es": "comer fuera de casa", "tipo": "verbo"}
+    ],
+    "duracion_recomendada": "45 - 60 seg"
+  },
+  {
+    "id": "carreira_tecnologia",
+    "categoria": "Profissional & Tecnologia",
+    "nivel": "B1 - B2",
+    "titulo": "Carreira, Estudos e o Futuro",
+    "pregunta": "Como você vê a sua trajetória profissional ou acadêmica? De que forma a inteligência artificial e as novas tecnologias estão impactando a sua área?",
+    "puntos_guia": [
+      "Qual é a sua profissão ou área de interesse principal?",
+      "Quais desafios você enfrenta no dia a dia do seu trabalho ou estudos?",
+      "Como você usa a tecnologia ou ferramentas de IA para ser mais produtivo?",
+      "Onde você se vê profissionalmente nos próximos anos?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "dar um salto na carreira", "es": "dar un salto profesional", "tipo": "expressão"},
+      {"en": "manter-se atualizado", "es": "mantenerse al día / actualizado", "tipo": "colocação"},
+      {"en": "otimizar processos", "es": "optimizar procesos", "tipo": "colocação"},
+      {"en": "inteligência artificial", "es": "inteligencia artificial", "tipo": "substantivo"},
+      {"en": "aprender na prática", "es": "aprender sobre la marcha / en la práctica", "tipo": "expressão"},
+      {"en": "trabalho remoto / híbrido", "es": "trabajo remoto o híbrido", "tipo": "colocação"},
+      {"en": "superar obstáculos", "es": "superar obstáculos", "tipo": "colocação"}
+    ],
+    "duracion_recomendada": "60 - 90 seg"
+  },
+  {
+    "id": "musica_cultura_br",
+    "categoria": "Cultura & Lazer",
+    "nivel": "B1 - B2",
+    "titulo": "Música, Séries e Passatempos",
+    "pregunta": "O que você mais gosta de fazer nos seus momentos de folga? Que tipo de música, filmes ou séries fazem parte da sua rotina?",
+    "puntos_guia": [
+      "Quais estilos de música você mais escuta (samba, MPB, pop, rock)?",
+      "Qual série ou filme recente chamou a sua atenção e por quê?",
+      "Como você costuma desligar a mente depois de uma semana cansativa?",
+      "Você tem algum hobby que gostaria de praticar com mais frequência?"
+    ],
+    "vocabulario_sugerido": [
+      {"en": "maratonar uma série", "es": "maratonear una serie", "tipo": "expressão"},
+      {"en": "botar a conversa em dia", "es": "ponerse al día charlando", "tipo": "expressão"},
+      {"en": "ficar de boa / relaxar", "es": "estar tranquilo / de relax", "tipo": "gíria / expressão"},
+      {"en": "trilha sonora", "es": "banda sonora / música de fondo", "tipo": "substantivo"},
+      {"en": "tempo de qualidade", "es": "tiempo de calidad", "tipo": "colocação"},
+      {"en": "desconectar das telas", "es": "desconectar de las pantallas", "tipo": "expressão"}
+    ],
+    "duracion_recomendada": "45 - 60 seg"
+  }
+]

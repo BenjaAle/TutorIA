@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Loader2, ArrowUp, Layers, Volume2 } from "lucide-react";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "../context/LanguageContext";
 
 // Los mensajes tienen un rol y un texto
 interface Mensaje {
@@ -15,6 +16,7 @@ interface ChatPageProps {
 }
 
 export default function ChatPage({ selectedChatId }: ChatPageProps) {
+  const { language, langConfig } = useLanguage();
   const [prevChatId, setPrevChatId] = useState(selectedChatId);
 
   // Estados
@@ -55,7 +57,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
     const textContext = temp.textContent || temp.innerText || "";
 
     const utterance = new SpeechSynthesisUtterance(textContext);
-    utterance.lang = "en-US";
+    utterance.lang = langConfig.locale;
     window.speechSynthesis.speak(utterance);
   };
 
@@ -73,6 +75,9 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
     html = html.replace(/^### (.*$)/gim, "<h3>$1</h3>");
     html = html.replace(/^## (.*$)/gim, "<h2>$1</h2>");
     html = html.replace(/^# (.*$)/gim, "<h1>$1</h1>");
+
+    // Transforma separadores horizontales (--- o ***) en una línea divisoria <hr />
+    html = html.replace(/^(?:---|___|\*\*\*)\s*$/gm, '<hr class="my-4 border-t border-border" />');
 
     // (^|\n) captura el inicio de una linea o un salto de linea
     // \s*[\*-]\s+ captura un asterisco o guion rodeado de espacios
@@ -114,7 +119,10 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
           setMensajes([
             {
               rol: "bot",
-              texto: "¡Hello! Soy tu tutor de inglés. ¿De qué hablaremos hoy?",
+              texto:
+                language === "pt"
+                  ? "Olá! Sou seu tutor de português do Brasil. Sobre o que vamos conversar hoje?"
+                  : "¡Hello! Soy tu tutor de inglés. ¿De qué hablaremos hoy?",
             },
           ]);
         } else {
@@ -207,7 +215,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
 
     setCargandoAnki(true);
     try {
-      const res = await fetch("/proponer_cartas", {
+      const res = await fetch(`/proponer_cartas?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: selectedChatId }),
@@ -217,7 +225,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
       if (data.error) {
         alert(data.error);
       } else if (!data.cartas || data.cartas.length === 0) {
-        alert("🤷‍♂️ Gemini no encontró vocabulario nuevo para extraer.");
+        alert("Gemini no encontró vocabulario nuevo para extraer.");
       } else {
         setCartasPropuestas(data.cartas);
         setIsModalOpen(true); // Abre el modal con las cartas
@@ -232,24 +240,26 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
   // Si no hay ningún chat seleccionado (pantalla inicial)
   if (!selectedChatId) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground w-full bg-background rounded-l-3xl shadow-sm border border-l-0 md:border-l-border">
+      <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground w-full bg-background">
         <h2 className="font-serif text-2xl font-semibold text-foreground">
           Selecciona o crea un chat para comenzar
         </h2>
         <p className="mt-2 text-sm max-w-sm">
-          Puedes crear un nuevo chat desde la barra lateral para practicar tu
-          inglés con TutorIA.
+          {language === "pt"
+            ? "Puedes crear un nuevo chat desde la barra lateral para practicar tu portugués con TutorIA."
+            : "Puedes crear un nuevo chat desde la barra lateral para practicar tu inglés con TutorIA."}
         </p>
       </div>
     );
   }
 
   return (
-    <section className="flex flex-col min-w-0 flex-1 h-full max-h-screen bg-background md:rounded-l-3xl shadow-sm border md:border-l-border lg:overflow-hidden relative">
-      <header className="flex items-center gap-3 border-b border-border pl-16 pr-4 py-3 md:px-8 md:py-4 bg-background z-10 w-full shrink-0 md:rounded-tl-3xl">
+    <section className="flex flex-col min-w-0 flex-1 h-full max-h-screen bg-background lg:overflow-hidden relative">
+      <header className="flex items-center gap-3 border-b border-border pl-16 pr-4 py-3 md:px-8 md:py-4 bg-background z-10 w-full shrink-0">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-serif text-lg font-semibold md:text-xl">
-            Tutor IA
+          <h2 className="truncate font-serif text-lg font-semibold md:text-xl flex items-center gap-2">
+            <span>{langConfig.tutorTitle}</span>
+            <span className="text-sm">{langConfig.flag}</span>
           </h2>
           <p className="text-xs text-muted-foreground">
             Conversación con IA · {mensajes.length} mensajes
@@ -332,7 +342,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
           e.preventDefault();
           enviarMensaje();
         }}
-        className="border-t border-border p-3 md:px-8 md:py-4 bg-background w-full shrink-0 md:rounded-bl-3xl"
+        className="border-t border-border p-3 md:px-8 md:py-4 bg-background w-full shrink-0"
       >
         <div className="flex items-end gap-2 rounded-xl border border-input bg-card p-2 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring transition-shadow max-w-4xl mx-auto shadow-sm">
           <label htmlFor="chat-input" className="sr-only">
@@ -345,7 +355,11 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
             value={inputTexto}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Escribe en inglés o pregunta una duda..."
+            placeholder={
+              language === "pt"
+                ? "Escreva em português ou pergunte uma dúvida..."
+                : "Escribe en inglés o pregunta una duda..."
+            }
             className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-3 py-2 text-[15px] outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed"
             disabled={cargandoHistorial || isEscribiendo}
           />

@@ -16,12 +16,23 @@ import {
   MoreVertical,
   Volume2,
   ArrowLeft,
+  Mic,
 } from "lucide-react";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import KindleSelection from "../components/KindleSelection";
+import ShadowingCard, { getScoreBadgeClasses } from "../components/ShadowingCard";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Label } from "@/components/field";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "../context/LanguageContext";
+import LanguageSelector from "../components/LanguageSelector";
 
 // Cada historia tiene id, titulo y si esta fijada o no
 interface HistoriaPreview {
@@ -32,21 +43,35 @@ interface HistoriaPreview {
 
 // Cada linea tiene el texto en ingles, su fonetica, su traduccion y el audio
 interface LineaHistoria {
+  id?: number;
+  orden?: number;
   en: string;
   ipa: string;
   es: string;
   audio: string;
+  mejor_score?: number | null;
 }
 
 type Mode = "completo" | "lectura" | "escucha";
-const MODES: { id: Mode; label: string; detail: string }[] = [
-  { id: "completo", label: "Inglés + Español", detail: "Subtítulos y audio" },
-  { id: "lectura", label: "Inglés + IPA", detail: "Sin español" },
-  { id: "escucha", label: "Solo Audio", detail: "Inmersión total" },
-];
-const RATES = [0.75, 1, 1.25];
+const RATES = [0.75, 1, 1.25, 1.5];
 
 export default function HistoriasPage() {
+  const { language, langConfig } = useLanguage();
+
+  const modes: { id: Mode; label: string; detail: string }[] = [
+    {
+      id: "completo",
+      label: `${langConfig.name} + Español`,
+      detail: "Subtítulos y audio",
+    },
+    {
+      id: "lectura",
+      label: `${langConfig.name} + IPA`,
+      detail: "Sin español",
+    },
+    { id: "escucha", label: "Solo Audio", detail: "Inmersión total" },
+  ];
+
   // Sidebar State
   const [listaHistorias, setListaHistorias] = useState<HistoriaPreview[]>([]);
   const [tema, setTema] = useState("");
@@ -73,8 +98,9 @@ export default function HistoriasPage() {
   const [lineas, setLineas] = useState<LineaHistoria[]>([]);
   const [modo, setModo] = useState<Mode>("completo");
   const [indiceAudio, setIndiceAudio] = useState(-1);
-  const [velocidad, setVelocidad] = useState(1.0);
+  const [velocidad, setVelocidad] = useState(1.25);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [shadowingIndex, setShadowingIndex] = useState<number | null>(null);
 
   // Vocab State
   const [palabrasEnAnki, setPalabrasEnAnki] = useState<string[]>([]);
@@ -88,18 +114,20 @@ export default function HistoriasPage() {
   useEffect(() => {
     cargarVocabulario();
     cargarListaHistorias();
-  }, []);
+    setHistoriaActiva(null);
+    setLineas([]);
+  }, [language]);
 
   const cargarVocabulario = async () => {
     try {
-      const res = await fetch("/api/vocabulario");
+      const res = await fetch(`/api/vocabulario?idioma=${language}`);
       if (res.ok) setPalabrasEnAnki(await res.json());
     } catch (err) {}
   };
 
   const cargarListaHistorias = async () => {
     try {
-      const res = await fetch("/api/lista_historias");
+      const res = await fetch(`/api/lista_historias?idioma=${language}`);
       if (res.ok) setListaHistorias(await res.json());
     } catch (err) {}
   };
@@ -256,6 +284,27 @@ export default function HistoriasPage() {
     }
   };
 
+  const abrirShadowing = (index: number) => {
+    if (index < 0 || index >= lineas.length) return;
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      setIsPlaying(false);
+    }
+    setShadowingIndex(index);
+  };
+
+  const handleScoreActualizado = (lineaIndex: number, nuevoScore: number) => {
+    setLineas((prev) =>
+      prev.map((linea, idx) => {
+        if (idx === lineaIndex) {
+          const actual = linea.mejor_score ?? 0;
+          return { ...linea, mejor_score: Math.max(actual, nuevoScore) };
+        }
+        return linea;
+      })
+    );
+  };
+
   useLayoutEffect(() => {
     if (indiceAudio >= 0) {
       const el = document.getElementById(`linea-${indiceAudio}`);
@@ -303,12 +352,20 @@ export default function HistoriasPage() {
   };
 
   // Enviar a Anki (llamado desde el nuevo componente KindleSelection)
-  const abrirAnkiDesdeFloating = async (palabra: string, contexto: string) => {
+  const abrirAnkiDesdeFloating = async (
+    palabra: string,
+    contexto: string,
+    traduccionContexto: string = "",
+  ) => {
     try {
-      const res = await fetch("/proponer_carta_unica", {
+      const res = await fetch(`/proponer_carta_unica?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ palabra, contexto }),
+        body: JSON.stringify({
+          palabra,
+          contexto,
+          traduccion_contexto: traduccionContexto,
+        }),
       });
       const data = await res.json();
       if (data.error) alert(data.error);
@@ -322,7 +379,7 @@ export default function HistoriasPage() {
     window.getSelection()?.removeAllRanges();
   };
 
-  // Atajos de teclado
+  // ATAJOS DEL TECLADO
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
@@ -355,11 +412,11 @@ export default function HistoriasPage() {
       }
 
       // Navegación con flechas izquierda / derecha
-      if (e.code === "ArrowLeft") {
+      if (e.code === "KeyW") {
         e.preventDefault();
         if (indiceAudio > 0) reproducirDesde(indiceAudio - 1);
       }
-      if (e.code === "ArrowRight") {
+      if (e.code === "KeyS") {
         e.preventDefault();
         if (indiceAudio < lineas.length - 1) reproducirDesde(indiceAudio + 1);
       }
@@ -394,24 +451,31 @@ export default function HistoriasPage() {
 
           <div className="flex-1 overflow-y-auto w-full scrollbar-hide">
             <div className="p-5 border-b border-border">
+              <div className="mb-4">
+                <LanguageSelector />
+              </div>
               <h3 className="font-serif text-lg font-semibold mb-4">
-                Nueva Historia
+                {language === "pt" ? "Nova História" : "Nueva Historia"}
               </h3>
               <div className="space-y-4">
                 <div>
                   <Label className="text-xs text-muted-foreground font-medium mb-1.5 block">
-                    Temática
+                    {language === "pt" ? "Temática" : "Temática"}
                   </Label>
                   <textarea
                     value={tema}
                     onChange={(e) => setTema(e.target.value)}
-                    placeholder="Ej.: un misterio en Londres..."
+                    placeholder={
+                      language === "pt"
+                        ? "Ex.: um passeio pelas praias do Rio de Janeiro..."
+                        : "Ej.: un misterio en Londres..."
+                    }
                     className="w-full min-h-[80px] rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-ring resize-none"
                   />
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground font-medium mb-1.5 block">
-                    Nivel
+                    {language === "pt" ? "Nível" : "Nivel"}
                   </Label>
                   <select
                     value={dificultad}
@@ -435,7 +499,13 @@ export default function HistoriasPage() {
                   ) : (
                     <Sparkles className="mr-2 size-4" />
                   )}
-                  {generando ? "Generando..." : "Crear Historia con IA"}
+                  {generando
+                    ? language === "pt"
+                      ? "Gerando..."
+                      : "Generando..."
+                    : language === "pt"
+                    ? "Criar História com IA"
+                    : "Crear Historia con IA"}
                 </Button>
               </div>
             </div>
@@ -580,7 +650,7 @@ export default function HistoriasPage() {
                   role="tablist"
                   className="flex md:grid md:grid-cols-3 gap-2 min-w-max md:min-w-0"
                 >
-                  {MODES.map((m) => (
+                  {modes.map((m) => (
                     <button
                       key={m.id}
                       role="tab"
@@ -614,7 +684,7 @@ export default function HistoriasPage() {
               {/* Reading Board */}
               <div
                 id="story-board"
-                className="flex-1 overflow-y-auto px-4 py-6 md:px-8 bg-muted/10 pb-40"
+                className="flex-1 overflow-y-auto px-4 py-6 md:px-8 bg-muted/10 pb-40 scrollbar-hide"
               >
                 {modo === "escucha" && indiceAudio === -1 ? (
                   <div className="flex flex-col items-center py-12 text-center h-full justify-center">
@@ -632,12 +702,18 @@ export default function HistoriasPage() {
                     {lineas.map((s, i) => {
                       const current = i === indiceAudio;
                       return (
-                        <li key={i} id={`linea-${i}`} className="story-line">
+                        <li
+                          key={i}
+                          id={`linea-${i}`}
+                          data-en={s.en}
+                          data-es={s.es}
+                          className="story-line group/line relative"
+                        >
                           <div
                             onMouseDown={handleMouseDown}
                             onMouseUp={(e) => handleMouseUpPlay(i, e)}
                             className={cn(
-                              "grid w-full cursor-pointer grid-cols-[1.75rem_1fr] md:grid-cols-[2.5rem_1fr] gap-x-2 rounded-xl px-2 py-3 md:px-4 text-left transition-all",
+                              "grid w-full cursor-pointer grid-cols-[1.75rem_1fr] md:grid-cols-[2.5rem_1fr] gap-x-2 rounded-xl px-2 py-3 md:px-4 text-left transition-all pr-12 md:pr-14",
                               current
                                 ? "bg-secondary/60 shadow-sm border border-border/50 scale-[1.01]"
                                 : "hover:bg-muted/40 border border-transparent",
@@ -686,6 +762,35 @@ export default function HistoriasPage() {
                                 </>
                               )}
                             </span>
+                          </div>
+
+                          {/* Acciones y Score de Shadowing en la línea */}
+                          <div className="absolute right-2 top-3 z-10 flex items-center gap-1.5">
+                            {s.mejor_score !== undefined && s.mejor_score !== null && (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-mono font-bold border shadow-2xs",
+                                  getScoreBadgeClasses(s.mejor_score)
+                                )}
+                                title={`Tu mejor puntuación de pronunciación: ${s.mejor_score}%`}
+                              >
+                                {s.mejor_score}%
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                abrirShadowing(i);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-card/90 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:bg-primary hover:text-primary-foreground transition-all shadow-xs backdrop-blur-xs opacity-70 sm:opacity-0 sm:group-hover/line:opacity-100"
+                              title="Practicar pronunciación con Shadowing"
+                            >
+                              <Mic className="size-3" />
+                              <span className="hidden sm:inline">Shadowing</span>
+                            </button>
                           </div>
                         </li>
                       );
@@ -757,6 +862,16 @@ export default function HistoriasPage() {
                       </button>
                     ))}
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => abrirShadowing(indiceAudio >= 0 ? indiceAudio : 0)}
+                    className="ml-1 inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground transition-all shrink-0"
+                    title="Practicar con Shadowing la línea activa"
+                  >
+                    <Mic className="size-3.5" />
+                    <span className="hidden sm:inline">Shadowing</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -782,6 +897,63 @@ export default function HistoriasPage() {
         chatId={historiaActiva || 0}
         origen="historia"
       />
+
+      {/* Modal de Shadowing en Contexto para Historias */}
+      <Dialog
+        open={shadowingIndex !== null}
+        onOpenChange={(open) => !open && setShadowingIndex(null)}
+      >
+        <DialogContent className="max-h-[94dvh] overflow-y-auto p-0 sm:max-w-2xl md:max-w-3xl bg-background rounded-2xl border border-border shadow-2xl">
+          <DialogHeader className="border-b border-border px-6 py-4 flex flex-row items-center justify-between">
+            <div>
+              <DialogTitle className="font-serif text-lg font-semibold flex items-center gap-2">
+                <Mic className="size-4 text-primary" />
+                Shadowing en Contexto
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Historia: "{historiaTitulo}"
+              </DialogDescription>
+            </div>
+          </DialogHeader>
+
+          <div className="p-3 sm:p-5">
+            {shadowingIndex !== null && lineas[shadowingIndex] && (
+              <ShadowingCard
+                className="border-0 shadow-none p-2 md:p-4 bg-card/40"
+                frase={{
+                  id: lineas[shadowingIndex].id
+                    ? `hist_${lineas[shadowingIndex].id}`
+                    : `hist_temp_${shadowingIndex}`,
+                  en: lineas[shadowingIndex].en,
+                  es: lineas[shadowingIndex].es,
+                  ipa: lineas[shadowingIndex].ipa,
+                  audio: lineas[shadowingIndex].audio,
+                  mejor_score: lineas[shadowingIndex].mejor_score,
+                  origen: "Historia",
+                  contexto: historiaTitulo,
+                }}
+                numero={shadowingIndex + 1}
+                total={lineas.length}
+                onSiguiente={() =>
+                  setShadowingIndex((prev) =>
+                    prev !== null ? Math.min(prev + 1, lineas.length - 1) : null
+                  )
+                }
+                onAnterior={() =>
+                  setShadowingIndex((prev) =>
+                    prev !== null ? Math.max(prev - 1, 0) : null
+                  )
+                }
+                puedeAvanzar={shadowingIndex < lineas.length - 1}
+                puedeRetroceder={shadowingIndex > 0}
+                onScoreActualizado={(_, score) =>
+                  handleScoreActualizado(shadowingIndex, score)
+                }
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
