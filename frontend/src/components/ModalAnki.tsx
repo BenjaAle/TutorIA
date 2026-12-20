@@ -555,10 +555,10 @@ export default function ModalAnki({
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-foreground leading-tight">
-                        Incluir tarjeta de escritura (letra por letra)
+                        Incluir tarjeta de escritura
                       </p>
                       <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-                        Genera una 2.ª tarjeta con significado + imagen + audio para escribir la palabra.
+                        Genera una 2da tarjeta con significado + imagen + audio para escribir la palabra.
                       </p>
                     </div>
                   </div>

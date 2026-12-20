@@ -40,16 +40,17 @@ function getClozeDetails(
   const cleanFrase = frase.replace(/\[|\]/g, "").trim();
   const rawOculta = (palabra_oculta || "").replace(/\[|\]/g, "").trim();
 
-  // 1. Array de palabras/frases a ocultar
+  // 1. Array de palabras/frases a ocultar (soporta múltiples términos separados por coma y acentos Unicode)
+  const edgePunctRegex = /^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu;
   let wordsToHide: string[] = [];
   if (rawOculta) {
     if (rawOculta.includes(",")) {
       wordsToHide = rawOculta
         .split(",")
-        .map((w) => w.replace(/^[^\w']+|[^\w']+$/g, "").trim())
+        .map((w) => w.replace(edgePunctRegex, "").trim())
         .filter(Boolean);
     } else {
-      const limpia = rawOculta.replace(/^[^\w']+|[^\w']+$/g, "").trim();
+      const limpia = rawOculta.replace(edgePunctRegex, "").trim();
       if (limpia) wordsToHide = [limpia];
     }
   }
@@ -89,10 +90,10 @@ function getClozeDetails(
   if (wordsToHide.length === 0)
     return { tokens: [{ type: "text", val: cleanFrase }], answerMap: {} };
 
-  // 3. Crear regex de palabra completa evitando interferencias
+  // 3. Crear regex Unicode de palabra completa (funciona con inglés y acentos de portugués como ã, õ, ç, é, ê)
   const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regexPattern = `\\b(${wordsToHide.map(escapeRegex).join("|")})\\b`;
-  const regex = new RegExp(regexPattern, "gi");
+  const regexPattern = `(?<![\\p{L}\\p{N}])(${wordsToHide.map(escapeRegex).join("|")})(?![\\p{L}\\p{N}])`;
+  const regex = new RegExp(regexPattern, "giu");
 
   let match;
   let lastIndex = 0;
@@ -117,8 +118,8 @@ function getClozeDetails(
         if (/^\s+$/.test(part)) {
           tokens.push({ type: "text", val: part });
         } else {
-          // Si la palabra tiene signos de puntuación adosados (ej: "word." o "word,")
-          const punctMatch = part.match(/^([\w'-]+)([^\w'-]*)$/);
+          // Si la palabra tiene signos de puntuación adosados (ej: "word." o "maçã,")
+          const punctMatch = part.match(/^([\p{L}\p{N}'-]+)([^\p{L}\p{N}'-]*)$/u);
           if (punctMatch && punctMatch[2]) {
             const wordOnly = punctMatch[1];
             const punct = punctMatch[2];
@@ -153,11 +154,11 @@ function getClozeDetails(
   return { tokens, answerMap };
 }
 
-function playAudio(text: string) {
+function playAudio(text: string, locale = "en-US") {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
+    utterance.lang = locale;
     window.speechSynthesis.speak(utterance);
   }
 }
@@ -179,6 +180,7 @@ function ClozeItemComponent({
   onDelete,
   onSaveToAnki,
 }: ClozeItemProps) {
+  const { langConfig } = useLanguage();
   const { tokens, answerMap } = getClozeDetails(
     exercise.ingles,
     exercise.palabra_oculta,
@@ -208,7 +210,7 @@ function ClozeItemComponent({
         setStatus("correct");
         setWrongTokens([]);
         onResult(exercise.id, true);
-        playAudio(exercise.ingles);
+        playAudio(exercise.ingles, langConfig.locale);
       }
     } else {
       setStatus("wrong");
@@ -501,7 +503,7 @@ function ClozeItemComponent({
                   </span>
                   <button
                     type="button"
-                    onClick={() => playAudio(exercise.ingles)}
+                    onClick={() => playAudio(exercise.ingles, langConfig.locale)}
                     className="hover:text-foreground transition-colors flex items-center gap-1"
                   >
                     <Volume2 className="size-3.5" /> Escuchar

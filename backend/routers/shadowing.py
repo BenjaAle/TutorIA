@@ -506,7 +506,7 @@ async def generar_frases_shadowing(
         4. Para cada oración proporciona:
            - "en": Oración en inglés limpia.
            - "es": Traducción natural al español.
-           - "ipa": Transcripción fonética IPA precisa de toda la oración.
+           - "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US, rótico con /r/ pronunciada, /ɑː/ en vez de /ɒ/, /oʊ/ en vez de /əʊ/; nunca británico RP) de toda la oración.
            - "foco_ritmo": Breve nota en español (3-6 palabras) sobre qué entonar o enlazar (ej. "Enlaza 'pick it up' como una sola palabra").
         """
 

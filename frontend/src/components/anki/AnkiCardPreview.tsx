@@ -387,7 +387,7 @@ export default function AnkiCardPreview({
 
             {/* Ejemplos si existen */}
             {ejemplos && ejemplos.length > 0 && (
-              <div className="space-y-1.5 text-left max-h-48 overflow-y-auto pr-1">
+              <div className="space-y-1.5 text-left">
                 {ejemplos.map((ex, idx) => {
                   const textoTarget = ex.en.replace(/\[|\]/g, "").trim();
                   const textoEs = (ex.es || "").replace(/\[|\]/g, "").trim();

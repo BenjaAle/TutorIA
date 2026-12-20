@@ -10,7 +10,7 @@ class EjemploCarta(BaseModel):
     es: str = Field(description="Traducción natural al español de la oración")
     ipa: str = Field(
         default="",
-        description="Transcripción fonética IPA precisa de toda la oración de ejemplo en el idioma objetivo (ej: /.../ )",
+        description="Transcripción fonética IPA precisa de toda la oración (General American en-US rótico para inglés, o pt-BR para portugués de Brasil)",
     )
     palabra_oculta: str = Field(
         default="",
@@ -36,7 +36,7 @@ class OracionClozePropuesta(BaseModel):
 
 class CartaPropuesta(BaseModel):
     frente: str = Field(
-        description="Palabra, colocación o expresión principal con pronunciación IPA entre paréntesis"
+        description="Palabra, colocación o expresión principal con pronunciación IPA entre paréntesis (General American en-US rótico para inglés, o pt-BR para portugués de Brasil)"
     )
     palabra_clave: str = Field(
         default="",

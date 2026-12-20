@@ -594,7 +594,7 @@ def proponer_cartas(
         - En CADA objeto de la lista "ejemplos":
           * "en": Oración de ejemplo en inglés completa y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
           * "es": Traducción natural al español (texto plano natural).
-          * "ipa": Transcripción fonética IPA precisa de toda esa oración en inglés americano (ej: "/aɪ θɔːt əˈbaʊt ɪt/").
+          * "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US), rótico con /r/ pronunciada (ej: "/ˈwɔːtər/", "/ˌmɪs.ʌndərˈstʊd/", "/ɑː/" en vez del británico /ɒ/, y "/oʊ/" en vez de /əʊ/). NUNCA uses transcripción británica (RP).
           * "palabra_oculta": La palabra, raíz, forma flexionada o colocación exacta presente en la oración que se evaluará en Cloze. NUNCA uses corchetes aquí tampoco.
 
         REGLA 4: Si pertenece a "Phrasal Verbs":
@@ -603,7 +603,7 @@ def proponer_cartas(
 
         REGLA 5 (IMÁGENES): El campo "termino_imagen" NUNCA debe estar vacío. Usa palabras visuales simples en inglés.
 
-        REGLA 6 (PRONUNCIACIÓN IPA): En el campo "frente", añade SIEMPRE la transcripción fonética IPA entre paréntesis al lado del término. Ejemplo: "Thought (/θɔːt/)". Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
+        REGLA 6 (PRONUNCIACIÓN IPA — ESTRICTAMENTE INGLÉS AMERICANO): En el campo "frente", añade SIEMPRE la transcripción fonética IPA en inglés americano (General American, en-US) entre paréntesis al lado del término. Usa estándar rótico (pronuncia siempre la /r/ final y preconsonántica, usa /ɑː/ en lugar del británico /ɒ/, /oʊ/ en lugar de /əʊ/, y /æ/ en palabras como "can't/fast"). Ejemplos: "Water (/ˈwɔːtər/)", "Comment (/ˈkɑːm.ɛnt/)", "Misunderstood (/ˌmɪs.ʌndərˈstʊd/)". PROHIBIDO usar IPA británico (RP). Para las oraciones de ejemplo, coloca su IPA americano exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
 
         REGLA 7 (NOTAS DE USO): En el campo "observacion", incluye SIEMPRE una nota concisa y de alto valor en español que aclare diferencias de uso, matices o formalidad. NUNCA lo dejes vacío.
 
@@ -1599,7 +1599,7 @@ def proponer_carta_unica(
            - El significado en "reverso" DEBE corresponder ESTRICTAMENTE al sentido con el que el término se utiliza en el <contexto> y su <traduccion_contexto>.
            - PROHIBIDO poner la definición genérica de diccionario si no coincide con el significado en esa oración (por ejemplo, si el término es "pulling" y la oración es "pulling a mob", su significado es "liderar, congregar o atraer una multitud", NUNCA simplemente "tirar" o "jalar").
            - Si el término forma parte de una colocación, expresión idiomática o phrasal verb con las palabras adyacentes del contexto (ej: "pull a mob", "figure out", "take for granted"):
-             * En "frente": Coloca la colocación o término en su forma base junto con su pronunciación IPA (ej: "Pull a mob (/pʊl ə mɒb/)").
+             * En "frente": Coloca la colocación o término en su forma base junto con su pronunciación IPA en inglés americano (ej: "Pull a mob (/pʊl ə mɑːb/)").
              * En "palabra_clave": La palabra o colocación clave (ej: "pull a mob" o "pull").
              * En "categoria": Elige la categoría más precisa: "Colocaciones", "Expresiones Nativas", "Phrasal Verbs" o "Vocabulario".
              * En "observacion": Explica detalladamente el contraste entre el sentido contextual y el sentido literal más común (ej: "Literalmente 'pull' es tirar o jalar, pero en la expresión 'pull a mob/crowd' se usa de forma figurada para significar convocar, liderar o atraer a un grupo grande de personas.").
@@ -1612,19 +1612,19 @@ def proponer_carta_unica(
              * PRIMER EJEMPLO:
                - "en": Debe ser EXACTAMENTE la oración del contexto (<contexto>) en inglés limpio y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
                - "es": Debe ser EXACTAMENTE la traducción de la historia (<traduccion_contexto>) si está disponible, o su traducción natural.
-               - "ipa": Transcripción fonética IPA precisa de toda esa oración en inglés americano.
+               - "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US), rótico con /r/ pronunciada, usando /ɑː/ en vez de /ɒ/ y /oʊ/ en vez de /əʊ/. PROHIBIDO IPA británico (RP).
                - "palabra_oculta": La palabra o colocación exacta presente en la oración que el estudiante está aprendiendo. Sin corchetes.
              * SEGUNDO EJEMPLO:
                - "en": Una oración nueva y natural que use el término en este MISMO sentido contextual. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
                - "es": Su traducción natural al español.
-               - "ipa": Transcripción fonética IPA precisa de toda esa oración en inglés americano.
+               - "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US), rótico con /r/ pronunciada, usando /ɑː/ en vez de /ɒ/ y /oʊ/ en vez de /əʊ/. PROHIBIDO IPA británico (RP).
                - "palabra_oculta": La palabra o colocación exacta presente en la oración. Sin corchetes.
 
         4. IMÁGENES:
            "termino_imagen" NUNCA debe estar vacío. Debe ser una palabra visual en inglés que represente el concepto según su significado contextual.
 
-        5. PRONUNCIACIÓN IPA:
-           En el campo "frente", añade SIEMPRE la transcripción fonética IPA entre paréntesis al lado del término o expresión principal. Ejemplo: "Thought (/θɔːt/)" o "Pull a crowd (/pʊl ə kraʊd/)". Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada ejemplo.
+        5. PRONUNCIACIÓN IPA (ESTRICTAMENTE INGLÉS AMERICANO):
+           En el campo "frente", añade SIEMPRE la transcripción fonética IPA en inglés americano (General American, en-US) entre paréntesis al lado del término o expresión principal. Usa estándar rótico (/r/ siempre pronunciada, /ɑː/ en vez del británico /ɒ/, /oʊ/ en vez de /əʊ/). Ejemplos: "Water (/ˈwɔːtər/)", "Comment (/ˈkɑːm.ɛnt/)", "Pull a crowd (/pʊl ə kraʊd/)". PROHIBIDO usar IPA británico (RP). Para las oraciones de ejemplo, coloca su IPA americano exclusivamente en el campo "ipa" de cada ejemplo.
 
         6. NIVEL CEFR:
            Asigna en "nivel_cefr" uno de: "A1", "A2", "B1", "B2", "C1", "C2".

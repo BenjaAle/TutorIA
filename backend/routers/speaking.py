@@ -305,10 +305,10 @@ async def evaluar_speaking(
             - "overall_score": Realistic integer 0-100 reflecting the 4 dimensions.
             - "cefr_level": Strictly one of 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'.
             - "fluency": Score 0-100, estimated WPM, pace evaluation ('Demasiado lento', 'Vacilante', 'Ritmo natural', 'Demasiado rápido'), detected filler words (e.g. 'um', 'uh', 'like'), and objective critique in Spanish.
-            - "pronunciation": Score 0-100, clarity rating ('Deficiente', 'Necesita práctica', 'Aceptable', 'Buena', 'Excelente'), problematic words (word, IPA, actionable tip in Spanish), and phonetic feedback in Spanish.
+            - "pronunciation": Score 0-100, clarity rating ('Deficiente', 'Necesita práctica', 'Aceptable', 'Buena', 'Excelente'), problematic words (word, General American en-US IPA with rhotic /r/, actionable tip in Spanish), and phonetic feedback in Spanish.
             - "grammar": Score 0-100, errors list (each containing original phrase, correction, and rule explanation in Spanish), and feedback in Spanish.
-            - "vocabulary": Score 0-100, suggestions list (original_word, better_alternative, ipa, traduccion_es, example_sentence WITHOUT square brackets [ ], example_translation_es, explanation in Spanish), and lexical feedback in Spanish.
-            - "puentes_lexicos": List of bridges for words/phrases spoken in Spanish (dicho_espanol, equivalente_ingles, ipa, ejemplo, ejemplo_espanol, explicacion), or empty list [] if user spoke only English.
+            - "vocabulary": Score 0-100, suggestions list (original_word, better_alternative, General American en-US IPA, traduccion_es, example_sentence WITHOUT square brackets [ ], example_translation_es, explanation in Spanish), and lexical feedback in Spanish.
+            - "puentes_lexicos": List of bridges for words/phrases spoken in Spanish (dicho_espanol, equivalente_ingles, General American en-US IPA, ejemplo, ejemplo_espanol, explicacion), or empty list [] if user spoke only English.
             - "native_reformulation": Natural, fluent English reformulation of the student's intended message.
             - "tutor_feedback": Constructive summary in Spanish with strengths, main weaknesses, and 2 concrete next steps.
             """
