@@ -6,6 +6,7 @@ from models import (
 )
 import tempfile
 import genanki
+import hashlib
 import requests
 import asyncio
 import json
@@ -1224,7 +1225,32 @@ async def exportar_apkg(
         carta_idioma = req.cartas[0].get("idioma") or idioma
         cfg = get_language_config(carta_idioma)
         mazo_base = cfg.get("mazo_anki", NOMBRE_MAZO)
-        deck_id = 2059400110 if carta_idioma == "en" else 2059400111
+
+        categorias_validas = [
+            "Vocabulario",
+            "Phrasal Verbs",
+            "Falsos Amigos",
+            "Verbos Irregulares",
+            "Gramatica y Teoria",
+            "Expresiones Nativas",
+            "Colocaciones",
+            "Speaking",
+            "Otros",
+        ]
+
+        def normalizar_categoria(raw_cat: str) -> str:
+            limpia = str(raw_cat or "Vocabulario").strip()
+            for cat in categorias_validas:
+                if limpia.lower() == cat.lower():
+                    return cat
+            return "Otros"
+
+        def obtener_deck_id(nombre_mazo: str) -> int:
+            # ID determinístico y estable para cada submazo (evita duplicar mazos entre exportaciones)
+            return 1000000000 + (
+                int(hashlib.sha256(nombre_mazo.encode("utf-8")).hexdigest()[:8], 16)
+                % 1000000000
+            )
 
         tareas_audio = []
         archivos_generados = []
@@ -1237,8 +1263,8 @@ async def exportar_apkg(
             css=TUTORIA_MODEL_CSS,
         )
 
-        categoria_elegida = str(req.cartas[0].get("categoria", "Vocabulario")).strip()
-        my_deck = genanki.Deck(deck_id, mazo_base)
+        categoria_elegida = normalizar_categoria(req.cartas[0].get("categoria", "Vocabulario"))
+        decks_por_nombre: dict[str, genanki.Deck] = {}
 
         for i, carta in enumerate(req.cartas):
             c_lang = carta.get("idioma") or carta_idioma
@@ -1299,6 +1325,14 @@ async def exportar_apkg(
 
         # Generar notas
         for i, carta in enumerate(req.cartas):
+            c_lang = carta.get("idioma") or carta_idioma
+            categoria_carta = normalizar_categoria(carta.get("categoria", "Vocabulario"))
+            mazo_destino = get_deck_name(c_lang, categoria_carta)
+            if mazo_destino not in decks_por_nombre:
+                decks_por_nombre[mazo_destino] = genanki.Deck(
+                    obtener_deck_id(mazo_destino), mazo_destino
+                )
+
             texto_frente = str(carta.get("frente", "")).strip()
             texto_reverso_base = str(carta.get("reverso", "")).strip()
             texto_ejemplo = str(carta.get("ejemplo_ingles", "")).strip()
@@ -1496,6 +1530,11 @@ async def exportar_apkg(
             tags_carta = ["generado_por_ia_python"]
             if nivel_cefr:
                 tags_carta.append(f"cefr_{nivel_cefr.lower()}")
+            if categoria_carta:
+                cat_tag = "".join(
+                    c if c.isalnum() else "_" for c in categoria_carta.lower()
+                )
+                tags_carta.append(f"cat_{cat_tag}")
             if incluir_escritura:
                 tags_carta.append("modo_escritura")
 
@@ -1515,9 +1554,9 @@ async def exportar_apkg(
                 ],
                 tags=tags_carta,
             )
-            my_deck.add_note(my_note)
+            decks_por_nombre[mazo_destino].add_note(my_note)
 
-        my_package = genanki.Package(my_deck)
+        my_package = genanki.Package(list(decks_por_nombre.values()))
         valid_media = [f for f in archivos_generados if os.path.exists(f)]
         my_package.media_files = valid_media
 
