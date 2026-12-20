@@ -124,10 +124,14 @@ export default function AnkiCardPreview({
     setRevealedIpas((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
-  const reproducirAudioPreview = () => {
-    if (!window.speechSynthesis || !objetivoEscritura) return;
+  const reproducirAudioPreview = (texto?: string) => {
+    const limpio = (texto ?? objetivoEscritura)
+      .replace(/\*+/g, "")
+      .replace(/\[|\]/g, "")
+      .trim();
+    if (!window.speechSynthesis || !limpio) return;
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(objetivoEscritura);
+    const utterance = new SpeechSynthesisUtterance(limpio);
     utterance.lang = langConfig.locale;
     utterance.rate = 0.92;
     window.speechSynthesis.speak(utterance);
@@ -240,7 +244,7 @@ export default function AnkiCardPreview({
               <div className="flex justify-center">
                 <button
                   type="button"
-                  onClick={reproducirAudioPreview}
+                  onClick={() => reproducirAudioPreview()}
                   className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-muted hover:bg-muted/80 text-foreground transition-colors cursor-pointer"
                   title="Probar audio en vista previa"
                 >
@@ -396,23 +400,42 @@ export default function AnkiCardPreview({
                   const revelado = Boolean(revealedExamples[idx]);
                   const ipaAbierto = Boolean(revealedIpas[idx]);
 
-                  const ipaSection = textoIpa ? (
-                    <div className="pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleRevealIpa(idx)}
-                        className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                        aria-expanded={ipaAbierto}
-                      >
-                        <span>🗣️ IPA</span>
-                      </button>
-                      {ipaAbierto && (
-                        <p className="mt-1 font-mono text-[11px] text-muted-foreground bg-muted/50 px-2 py-1 rounded border border-border/40 break-words">
+                  const mostrarBotonIpa = Boolean(textoIpa) && (!usarSpoiler || revelado);
+
+                  const actionsRow = (
+                    <div className="pt-0.5 space-y-1">
+                      <div className="flex items-center flex-wrap gap-1.5">
+                        {textoTarget && (
+                          <button
+                            type="button"
+                            onClick={() => reproducirAudioPreview(textoTarget)}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-foreground transition-colors cursor-pointer"
+                            title="Escuchar ejemplo (voz del navegador)"
+                          >
+                            <Volume2
+                              className="size-3 text-primary"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
+                        {mostrarBotonIpa && (
+                          <button
+                            type="button"
+                            onClick={() => toggleRevealIpa(idx)}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            aria-expanded={ipaAbierto}
+                          >
+                            <span>🗣️ IPA</span>
+                          </button>
+                        )}
+                      </div>
+                      {mostrarBotonIpa && ipaAbierto && (
+                        <p className="font-mono text-[11px] text-muted-foreground bg-muted/50 px-2 py-1 rounded border border-border/40 break-words">
                           {textoIpa}
                         </p>
                       )}
                     </div>
-                  ) : null;
+                  );
 
                   if (usarSpoiler) {
                     return (
@@ -452,7 +475,7 @@ export default function AnkiCardPreview({
                             )}
                           </span>
                         </button>
-                        {revelado && ipaSection}
+                        {actionsRow}
                       </div>
                     );
                   }
@@ -460,7 +483,7 @@ export default function AnkiCardPreview({
                   return (
                     <div
                       key={idx}
-                      className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-0.5"
+                      className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-1"
                     >
                       <p className="font-serif text-foreground italic">
                         "{textoTarget}"
@@ -470,7 +493,7 @@ export default function AnkiCardPreview({
                           {textoEs}
                         </p>
                       )}
-                      {ipaSection}
+                      {actionsRow}
                     </div>
                   );
                 })}
