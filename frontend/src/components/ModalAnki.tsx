@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle,
   Check,
@@ -63,6 +63,7 @@ export default function ModalAnki({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [injectedLoading, setInjectedLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ocultarEjemplos, setOcultarEjemplos] = useState(true);
   const [imageError, setImageError] = useState<{
     index: number;
@@ -105,7 +106,19 @@ export default function ModalAnki({
     setSent(false);
     setOcultarEjemplos(true);
     setImageError(null);
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }, [cartasIniciales, isOpen, origen]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleFieldChange = (campo: keyof CartaAnki, valor: any) => {
     setCartas((prev) =>
@@ -444,7 +457,11 @@ export default function ModalAnki({
 
       setSent(true);
       if (onSuccess) onSuccess(cartas);
-      setTimeout(() => onClose(), 2000);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        onClose();
+      }, 1900);
     } catch (err) {
       alert("Error al conectar.");
     } finally {
@@ -925,6 +942,67 @@ export default function ModalAnki({
             </Button>
           </div>
         </DialogFooter>
+
+        {/* Overlay de confirmación exitosa (cajita cuadrada verde con animación de tic) */}
+        {sent && (
+          <div
+            role="status"
+            aria-live="assertive"
+            onClick={() => {
+              if (closeTimerRef.current) {
+                clearTimeout(closeTimerRef.current);
+                closeTimerRef.current = null;
+              }
+              onClose();
+            }}
+            className="absolute inset-0 z-50 flex items-center justify-center bg-background/75 backdrop-blur-xs p-4 cursor-pointer"
+          >
+            <div className="anki-success-card w-64 h-64 sm:w-72 sm:h-72 rounded-2xl border-2 border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/90 shadow-2xl flex flex-col items-center justify-center p-6 text-center gap-4">
+              <div className="relative flex items-center justify-center">
+                <span
+                  className="anki-check-ring absolute inset-0 rounded-full border-2 border-emerald-400 opacity-0"
+                  aria-hidden="true"
+                />
+                <div className="size-20 rounded-full bg-emerald-500/15 flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 52 52"
+                    className="size-16 text-emerald-600 dark:text-emerald-400"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      className="anki-check-circle"
+                      cx="26"
+                      cy="26"
+                      r="24"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                    />
+                    <path
+                      className="anki-check-mark"
+                      d="M14.5 27.2 L22.2 34.8 L38 18.5"
+                      stroke="currentColor"
+                      strokeWidth="3.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <p className="font-serif text-lg sm:text-xl font-bold text-emerald-900 dark:text-emerald-100 leading-snug">
+                  {cartas.length === 1
+                    ? "Carta añadida exitosamente"
+                    : `${cartas.length} cartas añadidas exitosamente`}
+                </p>
+                <p className="text-xs font-medium text-emerald-700/80 dark:text-emerald-300/80">
+                  Mazo: {langConfig.deckName}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

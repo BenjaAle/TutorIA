@@ -240,7 +240,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
   // Si no hay ningún chat seleccionado (pantalla inicial)
   if (!selectedChatId) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground w-full bg-background rounded-l-3xl shadow-sm border border-l-0 md:border-l-border">
+      <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground w-full bg-background">
         <h2 className="font-serif text-2xl font-semibold text-foreground">
           Selecciona o crea un chat para comenzar
         </h2>
@@ -254,8 +254,8 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
   }
 
   return (
-    <section className="flex flex-col min-w-0 flex-1 h-full max-h-screen bg-background md:rounded-l-3xl shadow-sm border md:border-l-border lg:overflow-hidden relative">
-      <header className="flex items-center gap-3 border-b border-border pl-16 pr-4 py-3 md:px-8 md:py-4 bg-background z-10 w-full shrink-0 md:rounded-tl-3xl">
+    <section className="flex flex-col min-w-0 flex-1 h-full max-h-screen bg-background lg:overflow-hidden relative">
+      <header className="flex items-center gap-3 border-b border-border pl-16 pr-4 py-3 md:px-8 md:py-4 bg-background z-10 w-full shrink-0">
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-serif text-lg font-semibold md:text-xl flex items-center gap-2">
             <span>{langConfig.tutorTitle}</span>
@@ -342,7 +342,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
           e.preventDefault();
           enviarMensaje();
         }}
-        className="border-t border-border p-3 md:px-8 md:py-4 bg-background w-full shrink-0 md:rounded-bl-3xl"
+        className="border-t border-border p-3 md:px-8 md:py-4 bg-background w-full shrink-0"
       >
         <div className="flex items-end gap-2 rounded-xl border border-input bg-card p-2 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring transition-shadow max-w-4xl mx-auto shadow-sm">
           <label htmlFor="chat-input" className="sr-only">
