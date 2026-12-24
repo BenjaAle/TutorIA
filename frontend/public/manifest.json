@@ -1,20 +1,33 @@
 {
-  "short_name": "Tutor AI",
-  "name": "Tutor Inteligente de Inglés",
+  "id": "/",
+  "short_name": "TutorIA",
+  "name": "TutorIA — Idiomas con IA",
+  "description": "Practica inglés y portugués de Brasil con IA: chats, historias, fonética, cloze, shadowing y speaking.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Play-rounded.svg",
-      "type": "image/svg+xml",
-      "sizes": "512x512"
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
-  ],
-  "start_url": ".",
-  "display": "standalone",
-  "theme_color": "#1a1a1a",
-  "background_color": "#242424"
+  ]
 }
