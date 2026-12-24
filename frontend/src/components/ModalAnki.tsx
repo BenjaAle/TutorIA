@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle,
   Check,
-  Download,
   EyeOff,
   Keyboard,
   Puzzle,
@@ -68,7 +67,6 @@ export default function ModalAnki({
   const [cartas, setCartas] = useState<CartaAnki[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [injectedLoading, setInjectedLoading] = useState(false);
-  const [downloadingApkg, setDownloadingApkg] = useState(false);
   const [sent, setSent] = useState(false);
   const [sentMode, setSentMode] = useState<
     "local" | "remote" | "apkg_fallback" | "apkg_manual"
@@ -585,22 +583,6 @@ export default function ModalAnki({
     }
   };
 
-  // Descargar mazo .apkg manualmente en cualquier momento
-  const handleDescargarApkg = async () => {
-    if (cartas.length === 0) {
-      alert("No hay cartas para exportar.");
-      return;
-    }
-    setDownloadingApkg(true);
-    try {
-      await ejecutarDescargaApkg(false, false);
-    } catch (err) {
-      alert("Error al descargar el archivo .apkg.");
-    } finally {
-      setDownloadingApkg(false);
-    }
-  };
-
   if (!isOpen) return null;
 
   const card = cartas[currentIndex];
@@ -706,9 +688,6 @@ export default function ModalAnki({
                       <p className="text-xs font-medium text-foreground leading-tight">
                         Incluir tarjeta de escritura
                       </p>
-                      <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-                        Genera una 2da tarjeta con significado + imagen + audio para escribir la palabra.
-                      </p>
                     </div>
                   </div>
                   <button
@@ -745,7 +724,7 @@ export default function ModalAnki({
                         htmlFor="anki-write-target"
                         className="text-[11px] font-medium text-muted-foreground"
                       >
-                        Texto exacto que pedirá Anki ({"{{type}}"}):
+                        Texto que pedirá Anki:
                       </label>
                       {cartas.length > 1 && (
                         <button
@@ -816,7 +795,7 @@ export default function ModalAnki({
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-foreground leading-tight">
-                      Ocultar ejemplos en {langConfig.name.toLowerCase()} (spoiler)
+                      Ocultar ejemplos en {langConfig.name.toLowerCase()}
                     </p>
                     <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
                       Muestra primero el español y revela el {langConfig.name.toLowerCase()} al hacer clic.
@@ -1066,19 +1045,9 @@ export default function ModalAnki({
               {sent ? "Cerrar" : "Cancelar"}
             </DialogClose>
             <Button
-              variant="secondary"
-              className="h-9 px-3 flex-1 md:flex-initial gap-1.5"
-              onClick={handleDescargarApkg}
-              disabled={sent || injectedLoading || downloadingApkg}
-              title="Descargar archivo .apkg para importar en Anki desde cualquier dispositivo"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              <span>{downloadingApkg ? "Generando..." : "Descargar .apkg"}</span>
-            </Button>
-            <Button
               className="h-9 px-4 flex-1 md:flex-initial"
               onClick={() => handleConfirmarTodo(false)}
-              disabled={sent || injectedLoading || downloadingApkg}
+              disabled={sent || injectedLoading}
             >
               {injectedLoading ? "Enviando..." : "Enviar a Anki"}
             </Button>
