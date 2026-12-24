@@ -42,7 +42,7 @@ export default function AnkiImagePicker({
             htmlFor="anki-pexels"
             className="text-xs font-semibold mb-0 cursor-pointer"
           >
-            Imagen de Pexels
+            Elige una foto para tu carta
           </Label>
           {imageError && imageError.index === currentIndex && (
             <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
@@ -123,10 +123,12 @@ export default function AnkiImagePicker({
           ) : fotosDisponibles.length > 0 ? (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                <span>Elige una foto para tu carta:</span>
+                {/*<span>Elige una foto para tu carta:</span>*/}
+                {/*
                 <span className="font-medium text-foreground/70">
                   {fotosDisponibles.length} encontradas
                 </span>
+                */}
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {fotosDisponibles.slice(0, 6).map((foto) => {

@@ -16,6 +16,7 @@ import {
   type CartaAnki,
   NIVELES_CEFR,
   extraerPalabraEscritura,
+  separarPalabraEIpa,
 } from "./types";
 import { useLanguage } from "../../context/LanguageContext";
 
@@ -88,9 +89,15 @@ export default function AnkiCardPreview({
   const [checkedWriting, setCheckedWriting] = useState(false);
 
   const tieneEscritura = Boolean(card?.incluir_escritura);
+  const { palabra: palabraVisible, ipa: ipaFrente } = separarPalabraEIpa(
+    card?.frente,
+  );
   const objetivoEscritura =
     (card?.palabra_escritura || "").trim() ||
     extraerPalabraEscritura(card?.frente);
+  const textoAudioFrente = extraerPalabraEscritura(card?.frente);
+  const mostrarAudioFrente =
+    Boolean(textoAudioFrente) && !textoAudioFrente.includes("____");
 
   useEffect(() => {
     setRevealedExamples({});
@@ -237,20 +244,21 @@ export default function AnkiCardPreview({
 
               {renderImagen()}
 
-              <p className="font-sans text-sm font-semibold text-foreground/95 leading-relaxed whitespace-pre-wrap">
-                {card?.reverso?.replace(/<br\s*\/?>/gi, "\n") || "Definición"}
-              </p>
-
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => reproducirAudioPreview()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-muted hover:bg-muted/80 text-foreground transition-colors cursor-pointer"
-                  title="Probar audio en vista previa"
-                >
-                  <Volume2 className="size-3.5 text-primary" aria-hidden="true" />
-                  <span>Escuchar audio</span>
-                </button>
+              <div className="inline-flex items-center justify-center gap-2 max-w-full">
+                <p className="font-sans text-sm font-semibold text-foreground/95 leading-relaxed whitespace-pre-wrap">
+                  {card?.reverso?.replace(/<br\s*\/?>/gi, "\n") || "Definición"}
+                </p>
+                {mostrarAudioFrente && (
+                  <button
+                    type="button"
+                    onClick={() => reproducirAudioPreview()}
+                    className="inline-flex items-center justify-center size-7 shrink-0 rounded-full bg-muted hover:bg-muted/80 text-primary transition-colors cursor-pointer"
+                    title="Escuchar audio"
+                    aria-label="Escuchar audio"
+                  >
+                    <Volume2 className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               <div className="pt-1 max-w-xs mx-auto space-y-2">
@@ -359,21 +367,59 @@ export default function AnkiCardPreview({
                 </div>
               )}
 
-              <p className="font-serif text-lg font-bold text-foreground pt-1">
-                {card?.frente || "Concepto"}
-              </p>
+              <div className="pt-1 space-y-0.5">
+                <div className="inline-flex items-center justify-center gap-2 max-w-full">
+                  <p className="font-serif text-lg font-bold text-foreground">
+                    {palabraVisible || "Concepto"}
+                  </p>
+                  {mostrarAudioFrente && (
+                    <button
+                      type="button"
+                      onClick={() => reproducirAudioPreview(textoAudioFrente)}
+                      className="inline-flex items-center justify-center size-7 shrink-0 rounded-full bg-muted hover:bg-muted/80 text-primary transition-colors cursor-pointer"
+                      title="Escuchar pronunciación"
+                      aria-label="Escuchar pronunciación"
+                    >
+                      <Volume2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {ipaFrente && (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {ipaFrente}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         ) : (
           <div className="space-y-3">
             {/* Tarjeta 1: Frente */}
-            <div className="py-1.5 border-b border-border/60">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block mb-0.5">
+            <div className="py-1.5 border-b border-border/60 space-y-0.5">
+              <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
                 Frente
               </span>
-              <p className="font-serif text-xl sm:text-2xl font-bold text-foreground">
-                {card?.frente || "Concepto"}
-              </p>
+              <div className="inline-flex items-center justify-center gap-2 max-w-full">
+                <p className="font-serif text-xl sm:text-2xl font-bold text-foreground">
+                  {palabraVisible || "Concepto"}
+                </p>
+                {mostrarAudioFrente && (
+                  <button
+                    type="button"
+                    onClick={() => reproducirAudioPreview(textoAudioFrente)}
+                    className="inline-flex items-center justify-center size-7 shrink-0 rounded-full bg-muted hover:bg-muted/80 text-primary transition-colors cursor-pointer"
+                    title="Escuchar pronunciación"
+                    aria-label="Escuchar pronunciación"
+                  >
+                    <Volume2 className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {ipaFrente && (
+                <p className="font-mono text-xs sm:text-sm text-muted-foreground">
+                  {ipaFrente}
+                </p>
+              )}
             </div>
 
             {/* Tarjeta 1: Reverso */}
@@ -402,40 +448,35 @@ export default function AnkiCardPreview({
 
                   const mostrarBotonIpa = Boolean(textoIpa) && (!usarSpoiler || revelado);
 
-                  const actionsRow = (
+                  const ipaSection = mostrarBotonIpa ? (
                     <div className="pt-0.5 space-y-1">
-                      <div className="flex items-center flex-wrap gap-1.5">
-                        {textoTarget && (
-                          <button
-                            type="button"
-                            onClick={() => reproducirAudioPreview(textoTarget)}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-foreground transition-colors cursor-pointer"
-                            title="Escuchar ejemplo"
-                          >
-                            <Volume2
-                              className="size-3 text-primary"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        )}
-                        {mostrarBotonIpa && (
-                          <button
-                            type="button"
-                            onClick={() => toggleRevealIpa(idx)}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                            aria-expanded={ipaAbierto}
-                          >
-                            <span>🗣️ IPA</span>
-                          </button>
-                        )}
-                      </div>
-                      {mostrarBotonIpa && ipaAbierto && (
+                      <button
+                        type="button"
+                        onClick={() => toggleRevealIpa(idx)}
+                        className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        aria-expanded={ipaAbierto}
+                      >
+                        <span>🗣️ IPA</span>
+                      </button>
+                      {ipaAbierto && (
                         <p className="font-mono text-[11px] text-muted-foreground bg-muted/50 px-2 py-1 rounded border border-border/40 break-words">
                           {textoIpa}
                         </p>
                       )}
                     </div>
-                  );
+                  ) : null;
+
+                  const audioBtnEjemplo = textoTarget ? (
+                    <button
+                      type="button"
+                      onClick={() => reproducirAudioPreview(textoTarget)}
+                      className="inline-flex items-center justify-center size-7 shrink-0 rounded-full bg-muted hover:bg-muted/80 text-primary transition-colors cursor-pointer"
+                      title="Escuchar ejemplo"
+                      aria-label="Escuchar ejemplo"
+                    >
+                      <Volume2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null;
 
                   if (usarSpoiler) {
                     return (
@@ -446,36 +487,39 @@ export default function AnkiCardPreview({
                         <p className="text-foreground/90 font-sans text-[11px]">
                           {textoEs}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => toggleRevealExample(idx)}
-                          className="w-full text-left px-2 py-1.5 rounded bg-muted/70 hover:bg-muted transition-colors flex items-center justify-between gap-2 cursor-pointer"
-                          title={
-                            revelado
-                              ? "Clic para volver a ocultar"
-                              : "Clic para revelar ejemplo"
-                          }
-                        >
-                          <span
-                            className={cn(
-                              "font-serif text-foreground italic transition-all duration-200",
-                              !revelado && "blur-[5px] opacity-60 select-none",
-                            )}
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleRevealExample(idx)}
+                            className="flex-1 min-w-0 text-left px-2 py-1.5 rounded bg-muted/70 hover:bg-muted transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                            title={
+                              revelado
+                                ? "Clic para volver a ocultar"
+                                : "Clic para revelar ejemplo"
+                            }
                           >
-                            "{textoTarget}"
-                          </span>
-                          <span className="shrink-0 text-[10px] text-muted-foreground inline-flex items-center gap-1">
-                            {revelado ? (
-                              <EyeOff className="size-3" aria-hidden="true" />
-                            ) : (
-                              <>
-                                <Eye className="size-3" aria-hidden="true" />
-                                <span>Ver</span>
-                              </>
-                            )}
-                          </span>
-                        </button>
-                        {actionsRow}
+                            <span
+                              className={cn(
+                                "font-serif text-foreground italic transition-all duration-200",
+                                !revelado && "blur-[5px] opacity-60 select-none",
+                              )}
+                            >
+                              "{textoTarget}"
+                            </span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground inline-flex items-center gap-1">
+                              {revelado ? (
+                                <EyeOff className="size-3" aria-hidden="true" />
+                              ) : (
+                                <>
+                                  <Eye className="size-3" aria-hidden="true" />
+                                  <span>Ver</span>
+                                </>
+                              )}
+                            </span>
+                          </button>
+                          {audioBtnEjemplo}
+                        </div>
+                        {ipaSection}
                       </div>
                     );
                   }
@@ -485,15 +529,18 @@ export default function AnkiCardPreview({
                       key={idx}
                       className="text-xs bg-muted/30 p-2 rounded-md border border-border/50 space-y-1"
                     >
-                      <p className="font-serif text-foreground italic">
-                        "{textoTarget}"
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-serif text-foreground italic flex-1 min-w-0">
+                          "{textoTarget}"
+                        </p>
+                        {audioBtnEjemplo}
+                      </div>
                       {textoEs && (
                         <p className="text-muted-foreground font-sans text-[11px]">
                           {textoEs}
                         </p>
                       )}
-                      {actionsRow}
+                      {ipaSection}
                     </div>
                   );
                 })}

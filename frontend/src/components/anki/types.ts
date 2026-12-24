@@ -25,6 +25,25 @@ export interface CartaAnki {
   idioma?: string;
 }
 
+export function separarPalabraEIpa(frente?: string): {
+  palabra: string;
+  ipa: string;
+} {
+  const raw = (frente || "").trim();
+  if (!raw) return { palabra: "", ipa: "" };
+
+  const ipaMatches: string[] = [];
+  const regex = /\(\s*(\/[^)]+\/)\s*\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(raw)) !== null) {
+    if (match[1]) ipaMatches.push(match[1].trim());
+  }
+
+  const ipa = ipaMatches.join(" ").trim();
+  const palabra = raw.replace(/\s*\(\s*\/[^)]+\/\s*\)/g, "").trim() || raw;
+  return { palabra, ipa };
+}
+
 export function extraerPalabraEscritura(frente?: string): string {
   if (!frente) return "";
   return frente
