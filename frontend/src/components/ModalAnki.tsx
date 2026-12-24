@@ -34,6 +34,11 @@ import ClozeWordSelector from "./anki/ClozeWordSelector";
 import AnkiCardPreview from "./anki/AnkiCardPreview";
 import AnkiImagePicker from "./anki/AnkiImagePicker";
 import { useLanguage } from "../context/LanguageContext";
+import {
+  type AnkiPaquetePreparado,
+  inyectarEnAnkiLocal,
+  pingAnkiLocal,
+} from "../lib/ankiConnectLocal";
 
 // Re-exportar tipos y utilidades para compatibilidad total en todo el proyecto
 export type { CartaAnki, EjemploCarta, PexelsFoto };
@@ -65,6 +70,9 @@ export default function ModalAnki({
   const [injectedLoading, setInjectedLoading] = useState(false);
   const [downloadingApkg, setDownloadingApkg] = useState(false);
   const [sent, setSent] = useState(false);
+  const [sentMode, setSentMode] = useState<
+    "local" | "remote" | "apkg_fallback" | "apkg_manual"
+  >("local");
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ocultarEjemplos, setOcultarEjemplos] = useState(true);
   const [imageError, setImageError] = useState<{
@@ -379,7 +387,110 @@ export default function ModalAnki({
     }
   };
 
-  // Enviar y procesar las cartas con el backend
+  const guardarVocabularioLocal = async () => {
+    if (origen !== "historia" && origen !== "speaking") return;
+    try {
+      const palabrasNuevas = cartas.flatMap((c) => {
+        const list: string[] = [];
+        if (c.palabra_clave && c.palabra_clave.trim()) {
+          list.push(c.palabra_clave.trim());
+        }
+        if (c.frente) {
+          const limpio = c.frente.replace(/\(.*\)/g, "").trim();
+          if (limpio) list.push(limpio);
+        }
+        return list;
+      });
+      if (palabrasNuevas.length > 0) {
+        await fetch(`/api/vocabulario?idioma=${language}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ palabras: palabrasNuevas }),
+        });
+      }
+    } catch (e) {
+      console.error("Error BD local", e);
+    }
+  };
+
+  const finalizarConExito = (
+    modo: "local" | "remote" | "apkg_fallback" | "apkg_manual",
+  ) => {
+    setSentMode(modo);
+    setSent(true);
+    if (onSuccess) onSuccess(cartas);
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, modo === "apkg_fallback" ? 2400 : 1900);
+  };
+
+  const ejecutarDescargaApkg = async (
+    forzarSinImagen: boolean,
+    esFallback: boolean,
+  ): Promise<boolean> => {
+    const cartasConIdioma = cartas.map((c) => ({
+      ...c,
+      idioma: c.idioma || language,
+    }));
+    const res = await fetch(`/exportar_apkg?idioma=${language}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        cartas: cartasConIdioma,
+        forzar_sin_imagen: forzarSinImagen,
+        ocultar_ejemplos: ocultarEjemplos,
+      }),
+    });
+
+    const contentType = res.headers.get("content-type") || "";
+    if (!res.ok || contentType.includes("application/json")) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "No se pudo generar el archivo .apkg");
+      return false;
+    }
+
+    const blob = await res.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = `${langConfig.deckName}_${cartas.length}_cartas.apkg`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+
+    await guardarVocabularioLocal();
+    finalizarConExito(esFallback ? "apkg_fallback" : "apkg_manual");
+    return true;
+  };
+
+  const manejarErrorImagen = (data: Record<string, unknown>): boolean => {
+    if (data.error === "IMAGEN_FALLIDA" || data.codigo === "IMAGEN_FALLIDA") {
+      const errorIdx =
+        typeof data.carta_index === "number" ? data.carta_index : currentIndex;
+      setCurrentIndex(errorIdx);
+      setImageError({
+        index: errorIdx,
+        termino:
+          (typeof data.termino_imagen === "string" && data.termino_imagen) ||
+          cartas[errorIdx]?.termino_imagen ||
+          "",
+        mensaje:
+          (typeof data.mensaje === "string" && data.mensaje) ||
+          "No se pudo encontrar o descargar una imagen para esta carta.",
+      });
+      return true;
+    }
+    return false;
+  };
+
+  // Cascada inteligente de 3 niveles:
+  // 1) PC directo (navegador -> http://127.0.0.1:8765 sin túnel)
+  // 2) Teléfono / remoto (Render -> ANKI_CONNECT_URL vía ngrok con apiKey)
+  // 3) Fallback automático a descarga .apkg si Anki no está disponible
   const handleConfirmarTodo = async (forzarSinImagen = false) => {
     if (cartas.length === 0) {
       alert("No hay cartas para enviar.");
@@ -392,32 +503,66 @@ export default function ModalAnki({
         ...c,
         idioma: c.idioma || language,
       }));
+      const bodyPayload = JSON.stringify({
+        chat_id: chatId,
+        cartas: cartasConIdioma,
+        forzar_sin_imagen: forzarSinImagen,
+        ocultar_ejemplos: ocultarEjemplos,
+      });
+
+      // NIVEL 1: Intentar AnkiConnect directo en este mismo PC (127.0.0.1:8765)
+      const ankiLocalActivo = await pingAnkiLocal(700);
+      if (ankiLocalActivo) {
+        try {
+          const resPrep = await fetch(
+            `/preparar_cartas_anki?idioma=${language}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: bodyPayload,
+            },
+          );
+          const prepData = await resPrep.json().catch(() => ({}));
+          if (manejarErrorImagen(prepData)) return;
+
+          if (resPrep.ok && !prepData.error && Array.isArray(prepData.notas)) {
+            await inyectarEnAnkiLocal(prepData as AnkiPaquetePreparado);
+            await fetch(`/confirmar_inyeccion_local?idioma=${language}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: chatId,
+                cloze_inserts: prepData.cloze_inserts || [],
+              }),
+            });
+            await guardarVocabularioLocal();
+            finalizarConExito("local");
+            return;
+          }
+        } catch (errLocal) {
+          console.warn(
+            "Fallo inyección directa local, probando vía remota / fallback .apkg:",
+            errLocal,
+          );
+        }
+      }
+
+      // NIVEL 2: Intentar AnkiConnect remoto vía backend (Render -> ngrok -> PC)
       const res = await fetch(`/inyectar_cartas?idioma=${language}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          cartas: cartasConIdioma,
-          forzar_sin_imagen: forzarSinImagen,
-          ocultar_ejemplos: ocultarEjemplos,
-        }),
+        body: bodyPayload,
       });
 
       const data = await res.json().catch(() => ({}));
+      if (manejarErrorImagen(data)) return;
 
-      // Si el backend detectó que falló la imagen en alguna carta
-      if (data.error === "IMAGEN_FALLIDA" || data.codigo === "IMAGEN_FALLIDA") {
-        const errorIdx =
-          typeof data.carta_index === "number" ? data.carta_index : currentIndex;
-        setCurrentIndex(errorIdx);
-        setImageError({
-          index: errorIdx,
-          termino:
-            data.termino_imagen || cartas[errorIdx]?.termino_imagen || "",
-          mensaje:
-            data.mensaje ||
-            "No se pudo encontrar o descargar una imagen para esta carta.",
-        });
+      // NIVEL 3: Si Anki no está disponible (PC apagado / Anki cerrado), caer automáticamente a .apkg
+      if (
+        data.error === "ANKI_NO_DISPONIBLE" ||
+        data.codigo === "ANKI_NO_DISPONIBLE"
+      ) {
+        await ejecutarDescargaApkg(forzarSinImagen, true);
         return;
       }
 
@@ -431,39 +576,8 @@ export default function ModalAnki({
         return;
       }
 
-      // Guardar vocabulario al local DB si es historia o speaking
-      if (origen === "historia" || origen === "speaking") {
-        try {
-          const palabrasNuevas = cartas.flatMap((c) => {
-            const list: string[] = [];
-            if (c.palabra_clave && c.palabra_clave.trim()) {
-              list.push(c.palabra_clave.trim());
-            }
-            if (c.frente) {
-              const limpio = c.frente.replace(/\(.*\)/g, "").trim();
-              if (limpio) list.push(limpio);
-            }
-            return list;
-          });
-          if (palabrasNuevas.length > 0) {
-            await fetch(`/api/vocabulario?idioma=${language}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ palabras: palabrasNuevas }),
-            });
-          }
-        } catch (e) {
-          console.error("Error BD local", e);
-        }
-      }
-
-      setSent(true);
-      if (onSuccess) onSuccess(cartas);
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = setTimeout(() => {
-        closeTimerRef.current = null;
-        onClose();
-      }, 1900);
+      await guardarVocabularioLocal();
+      finalizarConExito("remote");
     } catch (err) {
       alert("Error al conectar.");
     } finally {
@@ -471,7 +585,7 @@ export default function ModalAnki({
     }
   };
 
-  // Descargar mazo .apkg listo para importar en cualquier dispositivo (ideal en la nube / celular / iPad)
+  // Descargar mazo .apkg manualmente en cualquier momento
   const handleDescargarApkg = async () => {
     if (cartas.length === 0) {
       alert("No hay cartas para exportar.");
@@ -479,70 +593,7 @@ export default function ModalAnki({
     }
     setDownloadingApkg(true);
     try {
-      const cartasConIdioma = cartas.map((c) => ({
-        ...c,
-        idioma: c.idioma || language,
-      }));
-      const res = await fetch(`/exportar_apkg?idioma=${language}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          cartas: cartasConIdioma,
-          forzar_sin_imagen: false,
-          ocultar_ejemplos: ocultarEjemplos,
-        }),
-      });
-
-      const contentType = res.headers.get("content-type") || "";
-      if (!res.ok || contentType.includes("application/json")) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || "No se pudo generar el archivo .apkg");
-        return;
-      }
-
-      const blob = await res.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = `${langConfig.deckName}_${cartas.length}_cartas.apkg`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(downloadUrl);
-
-      if (origen === "historia" || origen === "speaking") {
-        try {
-          const palabrasNuevas = cartas.flatMap((c) => {
-            const list: string[] = [];
-            if (c.palabra_clave && c.palabra_clave.trim()) {
-              list.push(c.palabra_clave.trim());
-            }
-            if (c.frente) {
-              const limpio = c.frente.replace(/\(.*\)/g, "").trim();
-              if (limpio) list.push(limpio);
-            }
-            return list;
-          });
-          if (palabrasNuevas.length > 0) {
-            await fetch(`/api/vocabulario?idioma=${language}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ palabras: palabrasNuevas }),
-            });
-          }
-        } catch (e) {
-          console.error("Error BD local", e);
-        }
-      }
-
-      setSent(true);
-      if (onSuccess) onSuccess(cartas);
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = setTimeout(() => {
-        closeTimerRef.current = null;
-        onClose();
-      }, 1900);
+      await ejecutarDescargaApkg(false, false);
     } catch (err) {
       alert("Error al descargar el archivo .apkg.");
     } finally {
@@ -1083,12 +1134,20 @@ export default function ModalAnki({
 
               <div className="space-y-1">
                 <p className="font-serif text-lg sm:text-xl font-bold text-emerald-900 dark:text-emerald-100 leading-snug">
-                  {cartas.length === 1
-                    ? "Carta añadida exitosamente"
-                    : `${cartas.length} cartas añadidas exitosamente`}
+                  {sentMode === "apkg_fallback" || sentMode === "apkg_manual"
+                    ? "Archivo .apkg descargado"
+                    : cartas.length === 1
+                      ? "Carta añadida exitosamente"
+                      : `${cartas.length} cartas añadidas exitosamente`}
                 </p>
                 <p className="text-xs font-medium text-emerald-700/80 dark:text-emerald-300/80">
-                  Mazo: {langConfig.deckName}
+                  {sentMode === "apkg_fallback"
+                    ? "Anki no estaba conectado — abre el archivo para importarlo"
+                    : sentMode === "apkg_manual"
+                      ? `Mazo: ${langConfig.deckName} • Abre el archivo para importarlo`
+                      : sentMode === "local"
+                        ? `Anki local • Mazo: ${langConfig.deckName}`
+                        : `Anki vía PC • Mazo: ${langConfig.deckName}`}
                 </p>
               </div>
             </div>

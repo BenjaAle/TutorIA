@@ -109,6 +109,11 @@ class InyectarRequest(BaseModel):
     ocultar_ejemplos: bool = True
 
 
+class ConfirmarInyeccionLocalRequest(BaseModel):
+    chat_id: int
+    cloze_inserts: list = []
+
+
 class NuevaHistoria(BaseModel):
     tematica: str
     nivel: str = "Avanzado C1"
