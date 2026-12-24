@@ -1,5 +1,6 @@
 import { useLanguage, type SupportedLanguage } from "../context/LanguageContext";
 import { cn } from "@/lib/utils";
+import LanguageFlag from "./LanguageFlag";
 
 interface LanguageSelectorProps {
   className?: string;
@@ -40,9 +41,7 @@ export default function LanguageSelector({
         )}
         title="Aprender Inglés"
       >
-        <span className="text-sm leading-none" role="img" aria-label="Bandera de Reino Unido">
-          🇬🇧
-        </span>
+        <LanguageFlag lang="en" className="w-[18px] h-[13px]" />
         <span>Inglés</span>
       </button>
 
@@ -57,9 +56,7 @@ export default function LanguageSelector({
         )}
         title="Aprender Português do Brasil"
       >
-        <span className="text-sm leading-none" role="img" aria-label="Bandera de Brasil">
-          🇧🇷
-        </span>
+        <LanguageFlag lang="pt" className="w-[18px] h-[13px]" />
         <span>Português</span>
       </button>
     </div>

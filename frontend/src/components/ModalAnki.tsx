@@ -786,9 +786,11 @@ export default function ModalAnki({
               <legend className="mb-3 text-xs font-medium text-muted-foreground flex items-center justify-between w-full">
                 <span>
                   Frases de ejemplo{" "}
+                  {/*
                   <span className="font-normal border rounded px-1 text-[10px] ml-1 bg-muted">
                     reverso
                   </span>
+                  */}
                 </span>
                 <Button
                   variant="ghost"
@@ -895,7 +897,7 @@ export default function ModalAnki({
                           />
                           <Puzzle className="size-3 text-primary" />
                           <span className="text-[11px] font-medium">
-                            Añadir este ejemplo a Cloze
+                            Añadir a Cloze
                           </span>
                         </label>
 
@@ -935,9 +937,11 @@ export default function ModalAnki({
             <div>
               <Label htmlFor="anki-obs">
                 Observación / Notas de uso{" "}
+                {/*
                 <span className="font-normal border rounded px-1 text-[10px] ml-1 bg-muted">
                   reverso
                 </span>
+                */}
               </Label>
               <Textarea
                 id="anki-obs"

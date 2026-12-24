@@ -1,18 +1,21 @@
 import { Link } from "react-router-dom";
 import { MessageSquare, BookOpen, Speech, TextCursorInput, Mic } from "lucide-react";
-import { useLanguage } from "../context/LanguageContext";
+//import { useLanguage } from "../context/LanguageContext";
+// import LanguageFlag from "../components/LanguageFlag";
 
 export default function HomePage() {
-  const { langConfig } = useLanguage();
+  //const { langConfig } = useLanguage();
 
   return (
     <main className="flex h-full flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-12 px-6 py-10 md:grid md:grid-cols-[1fr_1.1fr] md:items-center md:gap-16 md:py-16">
         <section>
+          {/*
           <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-muted/50 px-3.5 py-1 text-xs font-medium text-foreground mb-4 shadow-2xs">
-            <span className="text-base leading-none">{langConfig.flag}</span>
+            <LanguageFlag lang={langConfig.code} />
             <span>Aprendiendo {langConfig.name}</span>
           </div>
+          */}
           <h1 className="mt-2 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-balance md:text-5xl text-foreground">
             Distintas modalidades de estudio
           </h1>

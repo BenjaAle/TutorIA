@@ -25,7 +25,7 @@ export const LANGUAGES_CONFIG: Record<SupportedLanguage, LanguageConfig> = {
     code: "en",
     name: "Inglés",
     nativeName: "English",
-    flag: "🇬🇧",
+    flag: "🇺🇸",
     label: "EN",
     locale: "en-US",
     deckName: "Ingles_IA",

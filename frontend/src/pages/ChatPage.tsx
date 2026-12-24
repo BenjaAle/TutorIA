@@ -3,6 +3,7 @@ import { Loader2, ArrowUp, Layers, Volume2 } from "lucide-react";
 import ModalAnki, { type CartaAnki } from "../components/ModalAnki";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "../context/LanguageContext";
+import LanguageFlag from "../components/LanguageFlag";
 
 // Los mensajes tienen un rol y un texto
 interface Mensaje {
@@ -259,7 +260,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-serif text-lg font-semibold md:text-xl flex items-center gap-2">
             <span>{langConfig.tutorTitle}</span>
-            <span className="text-sm">{langConfig.flag}</span>
+            <LanguageFlag lang={langConfig.code} />
           </h2>
           <p className="text-xs text-muted-foreground">
             Conversación con IA · {mensajes.length} mensajes
