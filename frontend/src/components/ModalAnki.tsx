@@ -4,6 +4,7 @@ import {
   Check,
   EyeOff,
   Keyboard,
+  Pencil,
   Puzzle,
   Trash2,
 } from "lucide-react";
@@ -652,10 +653,24 @@ export default function ModalAnki({
         )}
 
         <div className="flex-1 min-h-0 flex flex-col overflow-y-auto md:grid md:grid-cols-[1fr_1.1fr] md:overflow-hidden">
+          {/* Separador notorio entre Vista Previa y Edición (solo móvil) */}
+          <div
+            className="md:hidden order-2 shrink-0 flex items-center gap-3 px-4 py-3 bg-slate-200/90 dark:bg-slate-900 border-y border-slate-300 dark:border-slate-700"
+            aria-hidden="true"
+          >
+            <div className="h-px flex-1 bg-slate-400/70 dark:bg-slate-700" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              <Pencil className="size-3" />
+              Editar carta
+            </span>
+            <div className="h-px flex-1 bg-slate-400/70 dark:bg-slate-700" />
+          </div>
+
           {/* Formulario de edición (Columna derecha) */}
-          <div className="space-y-5 p-4 md:p-6 md:overflow-y-auto md:h-full order-2 md:order-2">
-            <div className="flex justify-between items-center">
-              <span className="text-sm font-medium text-muted-foreground">
+          <div className="space-y-5 p-4 pt-5 md:p-6 md:overflow-y-auto md:h-full order-3 md:order-2 bg-background">
+            <div className="flex justify-between items-center pb-2.5 border-b border-border/60">
+              <span className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
+                <Pencil className="size-3.5 text-primary hidden md:inline" aria-hidden="true" />
                 Campos de la carta actual
               </span>
               <Button
