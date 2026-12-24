@@ -1,5 +1,6 @@
 from models import (
     CartaUnicaRequest,
+    ConfirmarInyeccionLocalRequest,
     InyectarRequest,
     ExtraerRequest,
     CartaPropuesta,
@@ -29,13 +30,16 @@ from database import get_db
 from db_models import Chat, MensajeDB, OracionCloze
 
 from config import (
+    ANKI_CONNECT_API_KEY,
     CAMPO_REVERSO,
     CAMPO_FRENTE,
     NOMBRE_TIPO_CARTA,
     NOMBRE_MAZO,
+    es_dueno_anki_remoto,
     get_deck_name,
     api_key_pexels,
     invoke_anki,
+    ping_anki_remoto,
     generar_audio,
     GEMINI_MODEL,
     client,
@@ -703,116 +707,155 @@ def buscar_imagenes_pexels(
         return {"fotos": [], "error": f"Error buscando imágenes: {str(e)}"}
 
 
-@router.post("/inyectar_cartas")
-async def inyectar_cartas(
-    req: InyectarRequest,
-    user_id: str = Depends(get_current_user),
-    idioma: str = Depends(get_current_language),
-    db: Session = Depends(get_db),
-):
-    try:
-        if not req.cartas:
-            return {"mensaje": "No se enviaron cartas para inyectar."}
+CATEGORIAS_ANKI_VALIDAS = [
+    "Vocabulario",
+    "Phrasal Verbs",
+    "Falsos Amigos",
+    "Verbos Irregulares",
+    "Gramatica y Teoria",
+    "Expresiones Nativas",
+    "Colocaciones",
+    "Speaking",
+    "Otros",
+]
 
-        # ------------------------------------------------------------------
-        # FASE 0: VERIFICAR Y DESCARGAR IMÁGENES (PEXELS)
-        # ------------------------------------------------------------------
-        imagenes_descargadas = {}  # i -> (nombre_archivo_img, img_bytes)
 
-        for i, carta in enumerate(req.cartas):
-            texto_frente = str(carta.get("frente", "")).strip()
-            termino_imagen = str(carta.get("termino_imagen", "")).strip()
-            url_imagen = str(carta.get("url_imagen", "")).strip()
-            sin_imagen = bool(carta.get("sin_imagen", False))
-            nombre_limpio = "".join(
-                c if c.isalnum() else "_" for c in texto_frente[:15]
+def _normalizar_categoria_anki(raw_cat: str) -> str:
+    limpia = str(raw_cat or "Vocabulario").strip()
+    for cat in CATEGORIAS_ANKI_VALIDAS:
+        if limpia.lower() == cat.lower():
+            return cat
+    return "Otros"
+
+
+def _guardar_progreso_db(
+    db: Session, chat_id: int, user_id: str, cloze_inserts: list[dict]
+) -> None:
+    """Marca los mensajes del chat como extraídos e inserta las oraciones Cloze seleccionadas."""
+    db.execute(
+        update(MensajeDB)
+        .where(
+            MensajeDB.chat_id == chat_id,
+            MensajeDB.extraido == 0,
+            MensajeDB.user_id == user_id,
+        )
+        .values(extraido=1)
+    )
+
+    for item in cloze_inserts:
+        try:
+            db.add(
+                OracionCloze(
+                    ingles=str(item.get("ingles", "")),
+                    espanol=str(item.get("espanol", "")),
+                    user_id=user_id,
+                    chat_id=int(item.get("chat_id", chat_id) or chat_id),
+                    origen=str(item.get("origen", "anki") or "anki"),
+                    palabra_oculta=str(item.get("palabra_oculta", "")),
+                    idioma=str(item.get("idioma", "en") or "en"),
+                    ipa=str(item.get("ipa", "") or ""),
+                )
             )
+        except Exception as e:
+            print(f"Error guardando oración cloze: {e}")
 
-            # Si la carta tiene imagen (URL elegida o término a buscar) y no se marcó sin_imagen
-            if not sin_imagen and (url_imagen or termino_imagen):
-                exito_imagen = False
-                try:
-                    # 1. Si el usuario ya eligió una foto con url_imagen directa:
-                    if url_imagen:
-                        res_img = requests.get(url_imagen, timeout=6)
-                        if res_img.status_code == 200 and len(res_img.content) > 0:
-                            nombre_archivo_img = f"ia_img_{nombre_limpio}_{i}.jpg"
-                            imagenes_descargadas[i] = (nombre_archivo_img, res_img.content)
-                            exito_imagen = True
-                    # 2. Si no tiene url_imagen directa, buscar con Pexels usando termino_imagen:
-                    elif termino_imagen:
-                        url_busqueda = f"https://api.pexels.com/v1/search?query={requests.utils.quote(termino_imagen)}&per_page=1"
-                        respuesta_pexels = requests.get(
-                            url_busqueda,
-                            headers={"Authorization": api_key_pexels},
-                            timeout=5,
-                        )
-                        if respuesta_pexels.status_code == 200:
-                            datos_pexels = respuesta_pexels.json()
-                            photos = datos_pexels.get("photos", [])
-                            if photos and len(photos) > 0:
-                                url_img_pex = photos[0]["src"]["medium"]
-                                res_img = requests.get(url_img_pex, timeout=5)
-                                if res_img.status_code == 200 and len(res_img.content) > 0:
-                                    nombre_archivo_img = f"ia_img_{nombre_limpio}_{i}.jpg"
-                                    imagenes_descargadas[i] = (nombre_archivo_img, res_img.content)
-                                    exito_imagen = True
-                except Exception as e_img:
-                    print(f"Error descargando imagen para '{termino_imagen or url_imagen}': {e_img}")
+    db.commit()
 
-                # Si falló la imagen y NO se forzó inyectar sin imagen:
-                if not exito_imagen and not req.forzar_sin_imagen:
-                    return {
-                        "error": "IMAGEN_FALLIDA",
-                        "codigo": "IMAGEN_FALLIDA",
-                        "mensaje": f"No se pudo encontrar o descargar una imagen para '{termino_imagen or 'esta carta'}'.",
-                        "carta_index": i,
-                        "termino_imagen": termino_imagen,
-                        "palabra": texto_frente,
-                    }
 
-        # ------------------------------------------------------------------
-        # FASE 1: RECOPILAR Y GENERAR TODOS LOS AUDIOS EN PARALELO
-        # ------------------------------------------------------------------
+async def _preparar_paquete_anki(
+    req: InyectarRequest,
+    user_id: str,
+    idioma: str,
+) -> dict:
+    """
+    Prepara todas las imágenes (Pexels), audios MP3 (Edge-TTS), definiciones de mazo,
+    campos de nota y ejercicios Cloze en memoria (base64), reutilizable tanto para
+    inyección directa desde el navegador (PC) como desde el backend (túnel remoto/local).
+    """
+    # FASE 0: VERIFICAR Y DESCARGAR IMÁGENES (PEXELS)
+    imagenes_descargadas: dict[int, tuple[str, bytes]] = {}
+
+    for i, carta in enumerate(req.cartas):
+        texto_frente = str(carta.get("frente", "")).strip()
+        termino_imagen = str(carta.get("termino_imagen", "")).strip()
+        url_imagen = str(carta.get("url_imagen", "")).strip()
+        sin_imagen = bool(carta.get("sin_imagen", False))
+        nombre_limpio = "".join(c if c.isalnum() else "_" for c in texto_frente[:15])
+
+        if not sin_imagen and (url_imagen or termino_imagen):
+            exito_imagen = False
+            try:
+                if url_imagen:
+                    res_img = requests.get(url_imagen, timeout=6)
+                    if res_img.status_code == 200 and len(res_img.content) > 0:
+                        nombre_archivo_img = f"ia_img_{nombre_limpio}_{i}.jpg"
+                        imagenes_descargadas[i] = (nombre_archivo_img, res_img.content)
+                        exito_imagen = True
+                elif termino_imagen:
+                    url_busqueda = f"https://api.pexels.com/v1/search?query={requests.utils.quote(termino_imagen)}&per_page=1"
+                    respuesta_pexels = requests.get(
+                        url_busqueda,
+                        headers={"Authorization": api_key_pexels},
+                        timeout=5,
+                    )
+                    if respuesta_pexels.status_code == 200:
+                        datos_pexels = respuesta_pexels.json()
+                        photos = datos_pexels.get("photos", [])
+                        if photos and len(photos) > 0:
+                            url_img_pex = photos[0]["src"]["medium"]
+                            res_img = requests.get(url_img_pex, timeout=5)
+                            if res_img.status_code == 200 and len(res_img.content) > 0:
+                                nombre_archivo_img = f"ia_img_{nombre_limpio}_{i}.jpg"
+                                imagenes_descargadas[i] = (
+                                    nombre_archivo_img,
+                                    res_img.content,
+                                )
+                                exito_imagen = True
+            except Exception as e_img:
+                print(
+                    f"Error descargando imagen para '{termino_imagen or url_imagen}': {e_img}"
+                )
+
+            if not exito_imagen and not req.forzar_sin_imagen:
+                return {
+                    "error": "IMAGEN_FALLIDA",
+                    "codigo": "IMAGEN_FALLIDA",
+                    "mensaje": f"No se pudo encontrar o descargar una imagen para '{termino_imagen or 'esta carta'}'.",
+                    "carta_index": i,
+                    "termino_imagen": termino_imagen,
+                    "palabra": texto_frente,
+                }
+
+    # FASE 1: GENERAR TODOS LOS AUDIOS EN PARALELO EN UN DIRECTORIO TEMPORAL AISLADO
+    media_files: list[dict] = []
+    notas: list[dict] = []
+    decks_set: list[str] = []
+    cloze_inserts: list[dict] = []
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
         tareas_audio = []
 
-        # enumerate nos da el índice i y la carta en cada iteración
         for i, carta in enumerate(req.cartas):
-
-            # carta es un json con campos "frente", "reverso", "ejemplo_ingles", "ejemplo_espanol", "termino_imagen", "categoria"
-            # con get busco acceder a la clave "frente", si no existe devuelve ""
             texto_frente = str(carta.get("frente", "")).strip()
-
-            # pregunta si es alfanumerico (numero o texto) y si no lo es, lo reemplaza por "_".
-            # esto lo hace para que sea un nombre de archivo valido.
-            # Solo toma los primeros 15 caracteres para el nombre del archivo.mp3
-            # "".join indica el separador (vacio en este caso) juntando todos los elementos de la lista
             nombre_limpio = "".join(
                 c if c.isalnum() else "_" for c in texto_frente[:15]
             )
-
-            # 1. Preparar audio del Frente
-            # Toma un parentesis abierto \( , toma su contenido .*? hasta el parentesis final \) y reemplaza por ""
-            # borrar ** y * y luego hace strip() para quitar espacios al inicio y final
             texto_audio_frente = (
                 re.sub(r"\(.*?\)", "", texto_frente)
                 .replace("**", "")
                 .replace("*", "")
                 .strip()
             )
-            # Evitar audio que hable guiones bajos y spoilee
             if "____" in texto_audio_frente:
                 texto_audio_frente = ""
             carta_idioma = carta.get("idioma") or idioma
             nombre_archivo_frente = f"ia_audio_frente_{nombre_limpio}_{i}.mp3"
+            ruta_frente = os.path.join(tmp_dir, nombre_archivo_frente)
             if texto_audio_frente:
-                # Agregamos la corrutina a la lista de tareas (sin ejecutarla aún)
-                # genera el audio del texto y lo guarda en el nombre de archivo mp3 correspondiente
                 tareas_audio.append(
-                    generar_audio(texto_audio_frente, nombre_archivo_frente, idioma=carta_idioma)
+                    generar_audio(texto_audio_frente, ruta_frente, idioma=carta_idioma)
                 )
 
-            # 2. Preparar audios de los Ejemplos Múltiples
             ejemplos_raw = carta.get("ejemplos")
             if isinstance(ejemplos_raw, list) and len(ejemplos_raw) > 0:
                 oraciones_en = [
@@ -834,53 +877,26 @@ async def inyectar_cartas(
                     .replace("]", "")
                     .strip()
                 )
-                nombre_archivo_ejemplo = (
-                    f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
-                )
+                nombre_archivo_ejemplo = f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
+                ruta_ejemplo = os.path.join(tmp_dir, nombre_archivo_ejemplo)
                 if texto_audio_ejemplo:
                     tareas_audio.append(
-                        generar_audio(texto_audio_ejemplo, nombre_archivo_ejemplo, idioma=carta_idioma)
+                        generar_audio(
+                            texto_audio_ejemplo, ruta_ejemplo, idioma=carta_idioma
+                        )
                     )
 
-        # Disparamos todas las descargas de audio simultáneamente a internet y esperamos que terminen
         if tareas_audio:
-            await asyncio.gather(
-                *tareas_audio
-            )  # Desempaquetar la lista (rompe los [] y pasa cada elemento como argumento)
+            await asyncio.gather(*tareas_audio)
 
-        # ------------------------------------------------------------------
-        # ETAPA 2: INYECCIÓN SECUENCIAL A ANKI (Los archivos ya existen en disco)
-        # ------------------------------------------------------------------
-        asegurar_modelo_tutoria()
-        cartas_agregadas = 0
-        cloze_inserts = []
-
+        # FASE 2: ARMAR MEDIA (BASE64), NOTAS Y CLOZE
         for i, carta in enumerate(req.cartas):
-            # Obtener los campos de la carta JSON
             texto_frente = str(carta.get("frente", "")).strip()
             texto_reverso_base = str(carta.get("reverso", "")).strip()
             texto_ejemplo = str(carta.get("ejemplo_ingles", "")).strip()
-            termino_imagen = str(carta.get("termino_imagen", "")).strip()
-
-            # Busca la llave "categoria" y si no la encuentra, asigna "Vocabulario"
-            categoria_elegida = str(carta.get("categoria", "Vocabulario")).strip()
-            categorias_validas = [
-                "Vocabulario",
-                "Phrasal Verbs",
-                "Falsos Amigos",
-                "Verbos Irregulares",
-                "Gramatica y Teoria",
-                "Expresiones Nativas",
-                "Colocaciones",
-                "Speaking",
-                "Otros",
-            ]
-            for cat in categorias_validas:
-                if categoria_elegida.lower() == cat.lower():
-                    categoria_elegida = cat
-                    break
-            else:
-                categoria_elegida = "Otros"
+            categoria_elegida = _normalizar_categoria_anki(
+                carta.get("categoria", "Vocabulario")
+            )
 
             nivel_cefr = str(carta.get("nivel_cefr", "B1")).strip().upper()
             if nivel_cefr not in ["A1", "A2", "B1", "B2", "C1", "C2"]:
@@ -888,21 +904,14 @@ async def inyectar_cartas(
 
             carta_idioma = carta.get("idioma") or idioma
             mazo_destino = get_deck_name(carta_idioma, categoria_elegida)
+            if mazo_destino not in decks_set:
+                decks_set.append(mazo_destino)
 
-            try:
-                invoke_anki("createDeck", deck=mazo_destino)
-            except:
-                pass
-
-            # pregunta si es alfanumerico (numero o texto) y si no lo es, lo reemplaza por "_".
-            # Solo toma los primeros 15 caracteres para el nombre del archivo.mp3
-            # "".join indica el separador (vacio en este caso) juntando todos los elementos de la lista
             nombre_limpio = "".join(
                 c if c.isalnum() else "_" for c in texto_frente[:15]
             )
-            # Separar palabra visible, IPA y texto limpio para escritura ({{type:PalabraEscritura}})
-            palabra_visible, ipa_frente, palabra_escritura_default = separar_palabra_e_ipa(
-                texto_frente
+            palabra_visible, ipa_frente, palabra_escritura_default = (
+                separar_palabra_e_ipa(texto_frente)
             )
             palabra_escritura_final = (
                 str(carta.get("palabra_escritura", "")).strip()
@@ -912,7 +921,6 @@ async def inyectar_cartas(
                 palabra_escritura_final
             )
 
-            # pasar campos de las cartas de markdown a HTML para que Anki los interprete correctamente
             palabra_html = md_a_html(palabra_visible)
             ipa_html = md_a_html(ipa_frente) if ipa_frente else ""
             texto_reverso_base_html = md_a_html(texto_reverso_base)
@@ -925,45 +933,30 @@ async def inyectar_cartas(
                 else f"<b>{texto_reverso_base_html}</b>"
             )
 
-            # 1. IMAGEN DE PEXELS (previamente obtenida en Fase 0)
             imagen_html = ""
             if i in imagenes_descargadas:
                 nombre_archivo_img, img_data = imagenes_descargadas[i]
-                try:
-                    invoke_anki(
-                        "storeMediaFile",
-                        filename=nombre_archivo_img,
-                        data=base64.b64encode(img_data).decode("utf-8"),
-                    )
-                    imagen_html = f"<img src='{nombre_archivo_img}'>"
-                except Exception as err_media:
-                    print(f"Error guardando imagen en Anki: {err_media}")
+                media_files.append(
+                    {
+                        "filename": nombre_archivo_img,
+                        "data": base64.b64encode(img_data).decode("utf-8"),
+                    }
+                )
+                imagen_html = f"<img src='{nombre_archivo_img}'>"
 
-            # 2. VINCULAR AUDIO FRENTE (El archivo ya fue creado en la Fase 1)
             audio_palabra_html = ""
             nombre_archivo_frente = f"ia_audio_frente_{nombre_limpio}_{i}.mp3"
+            ruta_frente = os.path.join(tmp_dir, nombre_archivo_frente)
+            if os.path.exists(ruta_frente) and os.path.getsize(ruta_frente) > 0:
+                with open(ruta_frente, "rb") as f:
+                    media_files.append(
+                        {
+                            "filename": nombre_archivo_frente,
+                            "data": base64.b64encode(f.read()).decode("utf-8"),
+                        }
+                    )
+                audio_palabra_html = f"[sound:{nombre_archivo_frente}]"
 
-            # verificamos que el archivo se creó correctamente antes de intentar abrirlo
-            if os.path.exists(nombre_archivo_frente):
-                try:
-                    # read binary = "rb"
-                    with open(nombre_archivo_frente, "rb") as f:
-                        # anki guarda el audio en su carpeta de medios, codificado como base64
-                        invoke_anki(
-                            "storeMediaFile",
-                            filename=nombre_archivo_frente,
-                            data=base64.b64encode(f.read()).decode("utf-8"),
-                        )
-                    # formato para que anki esconda el texto para que dibuje el boton de play
-                    audio_palabra_html = f"[sound:{nombre_archivo_frente}]"
-                except:
-                    pass
-                # terminado todo, se borran los archivos mp3
-                finally:
-                    if os.path.exists(nombre_archivo_frente):
-                        os.remove(nombre_archivo_frente)
-
-            # 3. VINCULAR AUDIOS DE EJEMPLOS MÚLTIPLES
             ejemplos_html = ""
             ejemplos_raw = carta.get("ejemplos")
             ejemplos_procesar = []
@@ -984,8 +977,6 @@ async def inyectar_cartas(
                                 }
                             )
             else:
-                # Fallback retrocompatible con strings separados por '|'
-                texto_ejemplo = str(carta.get("ejemplo_ingles", "")).strip()
                 traduccion_ejemplo = str(carta.get("ejemplo_espanol", "")).strip()
                 if texto_ejemplo:
                     oraciones_en = [
@@ -999,7 +990,6 @@ async def inyectar_cartas(
                     if traduccion_ejemplo and len(oraciones_en) != len(oraciones_es):
                         oraciones_en = [texto_ejemplo.replace("|", "")]
                         oraciones_es = [traduccion_ejemplo.replace("|", "")]
-
                     for j, o_en in enumerate(oraciones_en):
                         o_es = oraciones_es[j] if j < len(oraciones_es) else ""
                         ejemplos_procesar.append(
@@ -1031,29 +1021,22 @@ async def inyectar_cartas(
                     md_a_html(oracion_es_limpia) if oracion_es_limpia else ""
                 )
                 oracion_ipa_html = md_a_html(oracion_ipa) if oracion_ipa else ""
-                nombre_archivo_ejemplo = (
-                    f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
-                )
+                nombre_archivo_ejemplo = f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
+                ruta_ejemplo = os.path.join(tmp_dir, nombre_archivo_ejemplo)
                 audio_tag = ""
 
-                # Vincular si el archivo fue creado con éxito en la Fase 1
-                if os.path.exists(nombre_archivo_ejemplo):
-                    try:
-                        with open(nombre_archivo_ejemplo, "rb") as f:
-                            invoke_anki(
-                                "storeMediaFile",
-                                filename=nombre_archivo_ejemplo,
-                                data=base64.b64encode(f.read()).decode("utf-8"),
-                            )
-                        audio_tag = f"<br>🔊 <b>Listen:</b> [sound:{nombre_archivo_ejemplo}]"
-                    except:
-                        pass
-                    finally:
-                        # borra los mp3 de ejemplos
-                        if os.path.exists(nombre_archivo_ejemplo):
-                            os.remove(nombre_archivo_ejemplo)
+                if os.path.exists(ruta_ejemplo) and os.path.getsize(ruta_ejemplo) > 0:
+                    with open(ruta_ejemplo, "rb") as f:
+                        media_files.append(
+                            {
+                                "filename": nombre_archivo_ejemplo,
+                                "data": base64.b64encode(f.read()).decode("utf-8"),
+                            }
+                        )
+                    audio_tag = (
+                        f"<br>🔊 <b>Listen:</b> [sound:{nombre_archivo_ejemplo}]"
+                    )
 
-                # añadir el ejemplo, su traduccion y el audio al campo Ejemplos
                 ocultar_este_ejemplo = bool(
                     carta.get("ocultar_ejemplos", req.ocultar_ejemplos)
                 )
@@ -1065,7 +1048,6 @@ async def inyectar_cartas(
                     oracion_ipa_html=oracion_ipa_html,
                 )
 
-                # Guardar la oración base en memoria para ejercicios cloze (evaluación por ejemplo)
                 ejemplos_cloze = carta.get("ejemplos_cloze", [])
                 incluir_este_ejemplo = False
                 if isinstance(ejemplos_cloze, list) and j < len(ejemplos_cloze):
@@ -1074,24 +1056,18 @@ async def inyectar_cartas(
                     incluir_este_ejemplo = bool(carta.get("incluir_cloze", False))
 
                 if incluir_este_ejemplo:
-                    try:
-                        sql_oracion_es = oracion_es_limpia
-                        cloze_inserts.append(
-                            (
-                                oracion_en_limpia,
-                                sql_oracion_es,
-                                user_id,
-                                req.chat_id,
-                                "anki",
-                                palabra_oculta,
-                                carta_idioma,
-                                oracion_ipa,
-                            )
-                        )
-                    except Exception as e:
-                        print(f"Error insertando cloze: {e}")
+                    cloze_inserts.append(
+                        {
+                            "ingles": oracion_en_limpia,
+                            "espanol": oracion_es_limpia,
+                            "chat_id": req.chat_id,
+                            "origen": "anki",
+                            "palabra_oculta": palabra_oculta,
+                            "idioma": carta_idioma,
+                            "ipa": oracion_ipa,
+                        }
+                    )
 
-            # 4. AÑADIR OBSERVACIÓN / NOTA DE USO (si existe)
             nota_uso_html = ""
             texto_observacion = str(carta.get("observacion", "")).strip()
             if texto_observacion:
@@ -1103,7 +1079,6 @@ async def inyectar_cartas(
                     f"</div>"
                 )
 
-            # 5. INYECTAR A ANKI (Tipo de Nota TutorIA_Vocabulario con Tarjeta 2 condicional de Escritura)
             tags_carta = ["generado_por_ia_python"]
             if nivel_cefr:
                 tags_carta.append(f"cefr_{nivel_cefr.lower()}")
@@ -1128,80 +1103,177 @@ async def inyectar_cartas(
                 "ActivarEscritura": "1" if incluir_escritura else "",
             }
 
-            try:
-                invoke_anki(
-                    "addNote",
-                    note={
-                        "deckName": mazo_destino,
-                        "modelName": TUTORIA_MODEL_NAME,
-                        "fields": campos_nota,
-                        "options": {"allowDuplicate": False},
-                        "tags": tags_carta,
-                    },
-                )
-                cartas_agregadas += 1
-            except Exception as e:
-                # por si hay una duplicada, se intenta inyectar la carta con un solo ejemplo en su frente
-                if texto_ejemplo and "duplicate" in str(e).lower():
-                    primera_frase = texto_ejemplo_html.split("|")[0].strip()
-                    campos_alt = {
+            alt_fields = None
+            if texto_ejemplo_html:
+                primera_frase = texto_ejemplo_html.split("|")[0].strip()
+                if primera_frase:
+                    alt_fields = {
                         **campos_nota,
                         "Palabra": primera_frase,
                         "IPA": "",
                         "Significado": f"🎯 <b>Contexto original:</b> {palabra_html}<br><br>{significado_html}",
                         "ActivarEscritura": "",
                     }
+
+            notas.append(
+                {
+                    "deckName": mazo_destino,
+                    "modelName": TUTORIA_MODEL_NAME,
+                    "fields": campos_nota,
+                    "tags": tags_carta,
+                    "altFields": alt_fields,
+                }
+            )
+
+    return {
+        "model": {
+            "modelName": TUTORIA_MODEL_NAME,
+            "inOrderFields": TUTORIA_MODEL_FIELDS,
+            "css": TUTORIA_MODEL_CSS,
+            "cardTemplates": TUTORIA_CARD_TEMPLATES_ANKICONNECT,
+        },
+        "decks": decks_set,
+        "media": media_files,
+        "notas": notas,
+        "cloze_inserts": cloze_inserts,
+    }
+
+
+@router.post("/preparar_cartas_anki")
+async def preparar_cartas_anki(
+    req: InyectarRequest,
+    user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
+):
+    """
+    Nivel 1 (PC directo): prepara imágenes, audios en base64 y notas para que el propio
+    navegador del usuario inyecte directamente en http://127.0.0.1:8765 sin pasar por túneles.
+    """
+    try:
+        if not req.cartas:
+            return {"error": "No se enviaron cartas."}
+
+        paquete = await _preparar_paquete_anki(req, user_id, idioma)
+        if paquete.get("error"):
+            return paquete
+
+        if ANKI_CONNECT_API_KEY and es_dueno_anki_remoto(user_id):
+            paquete["anki_api_key"] = ANKI_CONNECT_API_KEY
+        else:
+            paquete["anki_api_key"] = ""
+        return paquete
+    except Exception as e:
+        return {"error": f"Error preparando cartas para Anki local: {str(e)}"}
+
+
+@router.post("/confirmar_inyeccion_local")
+async def confirmar_inyeccion_local(
+    req: ConfirmarInyeccionLocalRequest,
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Confirma en BD (extraído + Cloze) tras una inyección exitosa desde el navegador a Anki local."""
+    try:
+        _guardar_progreso_db(db, req.chat_id, user_id, req.cloze_inserts or [])
+        return {"ok": True}
+    except Exception as e:
+        return {"error": f"Error guardando progreso tras inyección local: {str(e)}"}
+
+
+@router.post("/inyectar_cartas")
+async def inyectar_cartas(
+    req: InyectarRequest,
+    user_id: str = Depends(get_current_user),
+    idioma: str = Depends(get_current_language),
+    db: Session = Depends(get_db),
+):
+    """
+    Nivel 2 (remoto / teléfono vía ANKI_CONNECT_URL o backend local):
+    Verifica primero con un ping rápido si AnkiConnect responde; si no, retorna ANKI_NO_DISPONIBLE
+    para que el frontend caiga automáticamente a descargar .apkg sin regenerar audios dos veces.
+    """
+    try:
+        if not req.cartas:
+            return {"mensaje": "No se enviaron cartas para inyectar."}
+
+        if not es_dueno_anki_remoto(user_id):
+            return {
+                "error": "ANKI_NO_DISPONIBLE",
+                "codigo": "ANKI_NO_DISPONIBLE",
+                "mensaje": "AnkiConnect remoto solo está habilitado para el propietario.",
+            }
+
+        # Ping rápido antes de generar TTS o descargar imágenes
+        disponible = await asyncio.to_thread(ping_anki_remoto, 2.5)
+        if not disponible:
+            return {
+                "error": "ANKI_NO_DISPONIBLE",
+                "codigo": "ANKI_NO_DISPONIBLE",
+                "mensaje": "AnkiConnect no está disponible en este momento.",
+            }
+
+        paquete = await _preparar_paquete_anki(req, user_id, idioma)
+        if paquete.get("error"):
+            return paquete
+
+        asegurar_modelo_tutoria()
+
+        for mazo in paquete["decks"]:
+            try:
+                invoke_anki("createDeck", deck=mazo)
+            except Exception:
+                pass
+
+        for media_item in paquete["media"]:
+            try:
+                invoke_anki(
+                    "storeMediaFile",
+                    filename=media_item["filename"],
+                    data=media_item["data"],
+                )
+            except Exception as err_media:
+                print(
+                    f"Error guardando archivo multimedia en Anki ({media_item['filename']}): {err_media}"
+                )
+
+        cartas_agregadas = 0
+        for nota in paquete["notas"]:
+            try:
+                invoke_anki(
+                    "addNote",
+                    note={
+                        "deckName": nota["deckName"],
+                        "modelName": nota["modelName"],
+                        "fields": nota["fields"],
+                        "options": {"allowDuplicate": False},
+                        "tags": nota["tags"],
+                    },
+                )
+                cartas_agregadas += 1
+            except Exception as e:
+                alt_fields = nota.get("altFields")
+                if alt_fields and "duplicate" in str(e).lower():
                     try:
                         invoke_anki(
                             "addNote",
                             note={
-                                "deckName": mazo_destino,
-                                "modelName": TUTORIA_MODEL_NAME,
-                                "fields": campos_alt,
+                                "deckName": nota["deckName"],
+                                "modelName": nota["modelName"],
+                                "fields": alt_fields,
                                 "options": {"allowDuplicate": False},
                                 "tags": ["generado_por_ia_python", "frase_contexto"],
                             },
                         )
                         cartas_agregadas += 1
-                    except:
+                    except Exception:
                         pass
 
-        # Actualizar BDD al final usando SQLAlchemy
-        db.execute(
-            update(MensajeDB)
-            .where(
-                MensajeDB.chat_id == req.chat_id,
-                MensajeDB.extraido == 0,
-                MensajeDB.user_id == user_id,
-            )
-            .values(extraido=1)
-        )
-
-        # Guardar todas las oraciones cloze
-        for oracion in cloze_inserts:
-            try:
-                ingles_val, es_val, uid_val, cid_val, orig_val, p_oculta_val, lang_val, ipa_val = oracion
-                db.add(
-                    OracionCloze(
-                        ingles=ingles_val,
-                        espanol=es_val,
-                        user_id=uid_val,
-                        chat_id=cid_val,
-                        origen=orig_val,
-                        palabra_oculta=p_oculta_val,
-                        idioma=lang_val,
-                        ipa=ipa_val,
-                    )
-                )
-            except Exception as e:
-                print(f"Error guardando oración cloze: {e}")
-
-        db.commit()
+        _guardar_progreso_db(db, req.chat_id, user_id, paquete["cloze_inserts"])
 
         # Forzar sincronización nativa a AnkiWeb
         try:
-            invoke_anki("sync")
-        except:
+            invoke_anki("sync", timeout=20)
+        except Exception:
             pass
 
         return {"mensaje": f"Se inyectaron {cartas_agregadas} cartas."}

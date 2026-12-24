@@ -64,11 +64,15 @@ window.fetch = async (...args) => {
   // Ignorar requests a otros dominios (ej. Firebase identitytoolkit, gstatic, pexels, cloudinary)
   const urlString =
     typeof url === "string" ? url : url instanceof Request ? url.url : "";
+  const isAnkiConnectRequest =
+    urlString.startsWith("http://127.0.0.1:8765") ||
+    urlString.startsWith("http://localhost:8765");
   const isBackendRequest =
-    urlString.startsWith("/") ||
-    urlString.startsWith("http://127.0.0.1") ||
-    urlString.startsWith("http://localhost") ||
-    (Boolean(API_BASE_URL) && urlString.startsWith(API_BASE_URL));
+    !isAnkiConnectRequest &&
+    (urlString.startsWith("/") ||
+      urlString.startsWith("http://127.0.0.1") ||
+      urlString.startsWith("http://localhost") ||
+      (Boolean(API_BASE_URL) && urlString.startsWith(API_BASE_URL)));
 
   if (isBackendRequest) {
     const token = await auth.currentUser?.getIdToken();

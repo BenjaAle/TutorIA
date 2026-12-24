@@ -241,16 +241,51 @@ async def generar_audio(texto, nombre_archivo, voz=None, idioma="en", retries=3)
             except:
                 pass
 
-def request_anki(action, **params):
-    return {"action": action, "version": 6, "params": params}
+ANKI_CONNECT_URL = (
+    os.getenv("ANKI_CONNECT_URL", "http://127.0.0.1:8765").strip().rstrip("/")
+    or "http://127.0.0.1:8765"
+)
+ANKI_CONNECT_API_KEY = os.getenv("ANKI_CONNECT_API_KEY", "").strip()
+ANKI_CONNECT_OWNER_EMAIL = os.getenv("ANKI_CONNECT_OWNER_EMAIL", "").strip().lower()
 
-def invoke_anki(action, **params):
-    requestJson = json.dumps(request_anki(action, **params)).encode("utf-8")
-    response = json.load(
-        urllib.request.urlopen(
-            urllib.request.Request("http://127.0.0.1:8765", requestJson)
-        )
+
+def es_dueno_anki_remoto(user_id: str | None) -> bool:
+    """Verifica si el usuario autenticado puede usar el AnkiConnect remoto configurado."""
+    if not ANKI_CONNECT_OWNER_EMAIL:
+        return True
+    return str(user_id or "").strip().lower() == ANKI_CONNECT_OWNER_EMAIL
+
+
+def request_anki(action, **params):
+    payload = {"action": action, "version": 6, "params": params}
+    if ANKI_CONNECT_API_KEY and action != "requestPermission":
+        payload["key"] = ANKI_CONNECT_API_KEY
+    return payload
+
+
+def invoke_anki(action, timeout=15, **params):
+    request_json = json.dumps(request_anki(action, **params)).encode("utf-8")
+    req = urllib.request.Request(
+        ANKI_CONNECT_URL,
+        data=request_json,
+        headers={
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true",
+            "User-Agent": "TutorIA/1.0",
+        },
+        method="POST",
     )
-    if response["error"] is not None:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        response = json.load(resp)
+    if response.get("error") is not None:
         raise Exception(response["error"])
-    return response["result"]
+    return response.get("result")
+
+
+def ping_anki_remoto(timeout=2.5) -> bool:
+    """Comprueba si AnkiConnect (local o vía túnel ngrok) está en línea."""
+    try:
+        res = invoke_anki("version", timeout=timeout)
+        return res is not None
+    except Exception:
+        return False
