@@ -35,6 +35,8 @@ export default defineConfig({
       },
       "/crear_chat": "http://127.0.0.1:8000",
       "/proponer_cartas": "http://127.0.0.1:8000",
+      "/preparar_cartas_anki": "http://127.0.0.1:8000",
+      "/confirmar_inyeccion_local": "http://127.0.0.1:8000",
       "/inyectar_cartas": "http://127.0.0.1:8000",
       "/exportar_apkg": "http://127.0.0.1:8000",
       "/generar_historia": "http://127.0.0.1:8000",
