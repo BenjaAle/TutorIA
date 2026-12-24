@@ -176,7 +176,7 @@ export default function AnkiCardPreview({
     ) : null);
 
   return (
-    <div className="bg-muted/20 p-5 md:p-6 h-full flex flex-col justify-between overflow-y-auto relative order-1 md:order-1 border-b md:border-b-0 md:border-r border-border">
+    <div className="bg-muted/20 p-4 md:p-6 md:h-full flex flex-col justify-between md:overflow-y-auto relative order-1 md:order-1 border-b md:border-b-0 md:border-r border-border shrink-0">
       <div className="mb-3 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">

@@ -598,12 +598,12 @@ export default function ModalAnki({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleCerrar}>
-      <DialogContent className="h-[92dvh] max-h-[92dvh] sm:max-w-5xl bg-background rounded-lg border border-border shadow-lg flex flex-col p-0 overflow-hidden">
-        <DialogHeader className="border-b border-border px-6 py-4 shrink-0 bg-background z-10">
-          <DialogTitle className="font-serif text-2xl font-semibold">
+      <DialogContent className="inset-0 top-0 left-0 translate-x-0 translate-y-0 w-screen max-w-none sm:max-w-none h-[100dvh] max-h-[100dvh] rounded-none border-0 ring-0 gap-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[calc(100%-2rem)] md:max-w-5xl md:h-[92dvh] md:max-h-[92dvh] md:rounded-lg md:border md:border-border md:shadow-lg bg-background flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="border-b border-border px-4 py-3 pr-11 md:px-6 md:py-4 shrink-0 bg-background z-10 gap-0.5 md:gap-2">
+          <DialogTitle className="font-serif text-lg md:text-2xl font-semibold">
             Revisa tus cartas para Anki
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-xs md:text-sm">
             Revisa los campos antes de integrarlos al mazo.
           </DialogDescription>
         </DialogHeader>
@@ -651,9 +651,9 @@ export default function ModalAnki({
           </div>
         )}
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_1.1fr] overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto md:grid md:grid-cols-[1fr_1.1fr] md:overflow-hidden">
           {/* Formulario de edición (Columna derecha) */}
-          <div className="space-y-5 p-6 overflow-y-auto h-full order-2 md:order-2">
+          <div className="space-y-5 p-4 md:p-6 md:overflow-y-auto md:h-full order-2 md:order-2">
             <div className="flex justify-between items-center">
               <span className="text-sm font-medium text-muted-foreground">
                 Campos de la carta actual
@@ -1017,7 +1017,7 @@ export default function ModalAnki({
           />
         </div>
 
-        <DialogFooter className="m-0 items-center rounded-none px-6 py-3.5 sm:justify-between border-t border-border bg-background shrink-0 z-10">
+        <DialogFooter className="m-0 items-center rounded-none px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:py-3.5 sm:justify-between border-t border-border bg-background shrink-0 z-10">
           <p
             className="text-xs text-muted-foreground hidden md:block"
             aria-live="polite"
