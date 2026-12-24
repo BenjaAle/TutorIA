@@ -301,11 +301,7 @@ export default function ClozeWordSelector({
       >
         <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5 select-none flex items-center justify-between gap-2 flex-wrap">
           <span>Haz clic en cualquier palabra para ocultarla o quitarla:</span>
-          {tokens.length > 1 && (
-            <span className="text-[9px] text-muted-foreground/75 normal-case">
-              (Puedes elegir varias palabras en cualquier posición · Shift+clic para rango)
-            </span>
-          )}
+          {tokens.length > 1}
         </p>
         <div className="flex flex-wrap items-baseline gap-x-1 gap-y-1.5 pt-0.5">
           {tokens.map((tok) => {
