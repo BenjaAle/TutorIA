@@ -102,7 +102,7 @@ export default function ModalAnki({
           observacion: (c.observacion || "").replace(/<br\s*\/?>/gi, "\n"),
           incluir_cloze: false,
           ejemplos_cloze: ejemplosNorm.map(() => false),
-          incluir_escritura: Boolean(c.incluir_escritura),
+          incluir_escritura: false,
           palabra_escritura:
             c.palabra_escritura || extraerPalabraEscritura(c.frente),
           nivel_cefr: c.nivel_cefr || "B1",
