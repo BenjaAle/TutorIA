@@ -959,6 +959,8 @@ async def _preparar_paquete_anki(
                 audio_palabra_html = f"[sound:{nombre_archivo_frente}]"
 
             ejemplos_html = ""
+            primer_ejemplo_es_html = ""
+            primer_ejemplo_en_html = ""
             ejemplos_raw = carta.get("ejemplos")
             ejemplos_procesar = []
             if isinstance(ejemplos_raw, list) and len(ejemplos_raw) > 0:
@@ -1021,6 +1023,10 @@ async def _preparar_paquete_anki(
                 oracion_es_html = (
                     md_a_html(oracion_es_limpia) if oracion_es_limpia else ""
                 )
+                if not primer_ejemplo_es_html and oracion_es_html:
+                    primer_ejemplo_es_html = oracion_es_html
+                if not primer_ejemplo_en_html and oracion_en_html:
+                    primer_ejemplo_en_html = oracion_en_html
                 oracion_ipa_html = md_a_html(oracion_ipa) if oracion_ipa else ""
                 nombre_archivo_ejemplo = f"ia_audio_ejemplo_{nombre_limpio}_{i}_{j}.mp3"
                 ruta_ejemplo = os.path.join(tmp_dir, nombre_archivo_ejemplo)
@@ -1105,16 +1111,27 @@ async def _preparar_paquete_anki(
             }
 
             alt_fields = None
-            if texto_ejemplo_html:
-                primera_frase = texto_ejemplo_html.split("|")[0].strip()
-                if primera_frase:
-                    alt_fields = {
-                        **campos_nota,
-                        "Palabra": primera_frase,
-                        "IPA": "",
-                        "Significado": f"🎯 <b>Contexto original:</b> {palabra_html}<br><br>{significado_html}",
-                        "ActivarEscritura": "",
-                    }
+            frente_alternativo = primer_ejemplo_es_html or primer_ejemplo_en_html or (
+                texto_ejemplo_html.split("|")[0].strip() if texto_ejemplo_html else ""
+            )
+            if frente_alternativo:
+                bloque_objetivo = f"🎯 <b>Expresión objetivo:</b> {palabra_html}"
+                if ipa_html:
+                    bloque_objetivo += (
+                        f"<div class='tutoria-ipa' style='margin-top:4px;'>{ipa_html}</div>"
+                    )
+                if audio_palabra_html:
+                    bloque_objetivo += (
+                        f"<div class='tutoria-audio'>{audio_palabra_html}</div>"
+                    )
+                alt_fields = {
+                    **campos_nota,
+                    "Palabra": frente_alternativo,
+                    "IPA": "",
+                    "AudioPalabra": "",
+                    "Significado": f"{bloque_objetivo}<br>{significado_html}",
+                    "ActivarEscritura": "",
+                }
 
             notas.append(
                 {
