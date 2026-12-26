@@ -141,6 +141,11 @@ def conversar(
                 )
             )
 
+        regla_formato = (
+            " REGLA DE FORMATO: Nunca uses sintaxis LaTeX (como $\\rightarrow$, $\\to$ o fórmulas entre $); "
+            "usa directamente símbolos Unicode simples como →, ←, ↔, ≠."
+        )
+
         if chat_idioma == "pt":
             system_instruction = (
                 "Eres un amigable y experto tutor de portugués de Brasil para hispanohablantes. "
@@ -148,10 +153,12 @@ def conversar(
                 "REGLA DE IDIOMA: Responde siempre en el mismo idioma en que te escriba el usuario. "
                 "Si el usuario te escribe o hace preguntas en español, respóndele y explícale en español (incluyendo ejemplos, expresiones y vocabulario natural de portugués de Brasil). "
                 "Si el usuario te escribe en portugués para practicar conversación, respóndele de forma natural y fluida en portugués de Brasil, dando correcciones amigables y constructivas si comete algún error."
+                + regla_formato
             )
         else:
             system_instruction = (
                 "Eres un amigable y experto tutor de inglés. Responde de forma concisa, conversacional y educativa."
+                + regla_formato
             )
 
         # C) Creamos la sesión de IA inyectándole la memoria del pasado
