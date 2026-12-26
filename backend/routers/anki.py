@@ -507,8 +507,9 @@ def normalizar_carta_propuesta(
         ex["es"] for ex in ejemplos if ex.get("es")
     )
 
-    # Cloze es 100% voluntario por el usuario: por defecto ningún ejemplo se selecciona para cloze
+    # Cloze y tarjeta de escritura son 100% voluntarios: desactivados por defecto
     carta_dict["ejemplos_cloze"] = [False] * len(ejemplos)
+    carta_dict["incluir_escritura"] = False
 
     return carta_dict
 
