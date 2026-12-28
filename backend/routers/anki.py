@@ -392,8 +392,45 @@ def asegurar_corchetes_en_ejemplos(
 def normalizar_carta_propuesta(
     carta_dict: dict, termino_req: str = "", es_historia: bool = False
 ) -> dict:
-    """Normaliza y valida los campos estructurados de una carta garantizando texto limpio sin corchetes y palabra_oculta explícita."""
-    frente = str(carta_dict.get("frente", "")).strip()
+    """Normaliza y valida los campos estructurados de una carta garantizando frente limpio, IPA separado y palabra_oculta explícita."""
+    frente_raw = str(carta_dict.get("frente", "")).strip()
+    ipa_raw = str(carta_dict.get("ipa", "")).strip()
+    observacion = str(carta_dict.get("observacion", "")).strip()
+
+    # 0. Separar IPA legado de "frente" si el modelo lo puso entre paréntesis
+    frente_sin_ipa, ipa_extraido, _ = separar_palabra_e_ipa(frente_raw)
+    ipa_final = ipa_raw.strip("() ").strip() or ipa_extraido
+    frente = frente_sin_ipa
+
+    # Mover etiquetas gramaticales de phrasal verbs ((Separable), (Inseparable), (Sin objeto)) de "frente" a "observacion"
+    etiquetas_pv: list[str] = []
+
+    def _extraer_etiqueta_pv(match: re.Match) -> str:
+        etiqueta = match.group(1).strip()
+        if etiqueta and etiqueta.lower() not in [e.lower() for e in etiquetas_pv]:
+            etiquetas_pv.append(etiqueta)
+        return ""
+
+    frente = re.sub(
+        r"\s*\(\s*(Separable|Inseparable|Sin objeto|No separable|Intransitivo|Transitivo(?:\s+separable|\s+inseparable)?)\s*\)",
+        _extraer_etiqueta_pv,
+        frente,
+        flags=re.IGNORECASE,
+    ).strip()
+    frente = re.sub(r"\s{2,}", " ", frente)
+
+    if etiquetas_pv:
+        etiquetas_faltantes = [
+            et for et in etiquetas_pv if et.lower() not in observacion.lower()
+        ]
+        if etiquetas_faltantes:
+            prefijo = f"Phrasal verb ({', '.join(etiquetas_faltantes)})."
+            observacion = f"{prefijo} {observacion}".strip() if observacion else prefijo
+
+    carta_dict["frente"] = frente
+    carta_dict["ipa"] = ipa_final
+    carta_dict["observacion"] = observacion
+
     palabra_clave = str(carta_dict.get("palabra_clave", "")).strip()
 
     # 1. Normalizar lista de ejemplos (array estructurado de objetos)
@@ -577,7 +614,10 @@ def proponer_cartas(
 
         REGLA 4 (IMÁGENES): El campo "termino_imagen" NUNCA debe estar vacío. Usa palabras visuales simples en inglés para buscar buenas fotos en Pexels (ej: "coffee cup", "greeting handshake").
 
-        REGLA 5 (PRONUNCIACIÓN IPA): En el campo "frente", coloca el término en portugués de Brasil y añade SIEMPRE su transcripción fonética IPA brasileña entre paréntesis al lado. Ejemplo: "Obrigado (/obɾiˈɡadu/)". Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
+        REGLA 5 (FRENTE LIMPIO Y PRONUNCIACIÓN IPA SEPARADA):
+        - En el campo "frente", coloca ÚNICAMENTE el término o expresión limpia en portugués de Brasil (ejemplo: "Obrigado", "Dar uma olhada"). PROHIBIDO añadir IPA ni notas entre paréntesis dentro de "frente".
+        - En el campo "ipa", coloca SIEMPRE la transcripción fonética IPA brasileña del término SIN paréntesis (ejemplo: "/obɾiˈɡadu/").
+        - Para las oraciones de ejemplo, coloca su IPA exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
 
         REGLA 6 (NOTAS DE USO): En el campo "observacion", incluye SIEMPRE una nota concisa y de alto valor en español que aclare uso real en Brasil, pronunciación clave (ej. vocales nasales, reducción de 'o' final a /u/, palatalización de 't'/'d'), género o contrastes con el español. NUNCA lo dejes vacío.
 
@@ -612,13 +652,17 @@ def proponer_cartas(
           * "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US), rótico con /r/ pronunciada (ej: "/ˈwɔːtər/", "/ˌmɪs.ʌndərˈstʊd/", "/ɑː/" en vez del británico /ɒ/, y "/oʊ/" en vez de /əʊ/). NUNCA uses transcripción británica (RP).
           * "palabra_oculta": La palabra, raíz, forma flexionada o colocación exacta presente en la oración que se evaluará en Cloze. NUNCA uses corchetes aquí tampoco.
 
-        REGLA 4: Si pertenece a "Phrasal Verbs":
-        1. En el campo "frente", añade entre paréntesis su tipo gramatical: "(Sin objeto)", "(Separable)" o "(Inseparable)".
-        2. En el campo "reverso", enumera sus significados comunes separados por saltos de línea (\\n).
+        REGLA 4 (PHRASAL VERBS): Si pertenece a "Phrasal Verbs":
+        1. En el campo "frente", deja ÚNICAMENTE el phrasal verb limpio (ej. "Cut off", "Give up", "Break down"). PROHIBIDO agregar "(Separable)", "(Inseparable)" o "(Sin objeto)" en "frente".
+        2. En el campo "observacion", indica SIEMPRE de forma explícita al inicio si es "Separable", "Inseparable" o "Sin objeto" (ej: "Phrasal verb separable: el objeto puede ir en medio o al final..."), seguido de los matices de uso.
+        3. En el campo "reverso", enumera sus significados comunes separados por saltos de línea (\\n).
 
         REGLA 5 (IMÁGENES): El campo "termino_imagen" NUNCA debe estar vacío. Usa palabras visuales simples en inglés.
 
-        REGLA 6 (PRONUNCIACIÓN IPA — ESTRICTAMENTE INGLÉS AMERICANO): En el campo "frente", añade SIEMPRE la transcripción fonética IPA en inglés americano (General American, en-US) entre paréntesis al lado del término. Usa estándar rótico (pronuncia siempre la /r/ final y preconsonántica, usa /ɑː/ en lugar del británico /ɒ/, /oʊ/ en lugar de /əʊ/, y /æ/ en palabras como "can't/fast"). Ejemplos: "Water (/ˈwɔːtər/)", "Comment (/ˈkɑːm.ɛnt/)", "Misunderstood (/ˌmɪs.ʌndərˈstʊd/)". PROHIBIDO usar IPA británico (RP). Para las oraciones de ejemplo, coloca su IPA americano exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
+        REGLA 6 (FRENTE LIMPIO Y PRONUNCIACIÓN IPA SEPARADA — ESTRICTAMENTE INGLÉS AMERICANO):
+        - En el campo "frente", deja ÚNICAMENTE el término o expresión limpia (ej: "Water", "Comment", "Misunderstood"). PROHIBIDO añadir IPA ni etiquetas entre paréntesis dentro de "frente".
+        - En el campo "ipa", añade SIEMPRE la transcripción fonética IPA en inglés americano (General American, en-US) SIN paréntesis. Usa estándar rótico (pronuncia siempre la /r/ final y preconsonántica, usa /ɑː/ en lugar del británico /ɒ/, /oʊ/ en lugar de /əʊ/, y /æ/ en palabras como "can't/fast"). Ejemplos: "/ˈwɔːtər/", "/ˈkɑːm.ɛnt/", "/ˌmɪs.ʌndərˈstʊd/". PROHIBIDO usar IPA británico (RP).
+        - Para las oraciones de ejemplo, coloca su IPA americano exclusivamente en el campo "ipa" de cada objeto de "ejemplos".
 
         REGLA 7 (NOTAS DE USO): En el campo "observacion", incluye SIEMPRE una nota concisa y de alto valor en español que aclare diferencias de uso, matices o formalidad. NUNCA lo dejes vacío.
 
@@ -911,8 +955,12 @@ async def _preparar_paquete_anki(
             nombre_limpio = "".join(
                 c if c.isalnum() else "_" for c in texto_frente[:15]
             )
-            palabra_visible, ipa_frente, palabra_escritura_default = (
+            palabra_visible, ipa_frente_legacy, palabra_escritura_default = (
                 separar_palabra_e_ipa(texto_frente)
+            )
+            ipa_frente = (
+                str(carta.get("ipa", "")).strip().strip("() ").strip()
+                or ipa_frente_legacy
             )
             palabra_escritura_final = (
                 str(carta.get("palabra_escritura", "")).strip()
@@ -1432,8 +1480,12 @@ async def exportar_apkg(
                 c if c.isalnum() else "_" for c in texto_frente[:15]
             )
 
-            palabra_visible, ipa_frente, palabra_escritura_default = separar_palabra_e_ipa(
+            palabra_visible, ipa_frente_legacy, palabra_escritura_default = separar_palabra_e_ipa(
                 texto_frente
+            )
+            ipa_frente = (
+                str(carta.get("ipa", "")).strip().strip("() ").strip()
+                or ipa_frente_legacy
             )
             palabra_escritura_final = (
                 str(carta.get("palabra_escritura", "")).strip()
@@ -1732,7 +1784,8 @@ def proponer_carta_unica(
         1. PRIORIDADE ABSOLUTA - SIGNIFICADO CONTEXTUAL:
            - O significado em "reverso" DEVE corresponder ESTRITAMENTE ao sentido com que o termo é utilizado no <contexto> e sua <traduccion_contexto>.
            - Se o termo fizer parte de uma colocação ou expressão idiomática brasileira:
-             * Em "frente": Coloque a expressão na sua forma base com pronúncia IPA ao lado (ex: "Dar uma olhada (/daʁ ˈũmɐ oˈʎadɐ/)").
+             * Em "frente": Coloque APENAS a expressão limpa na sua forma base, sem IPA nem parênteses (ex: "Dar uma olhada").
+             * Em "ipa": Coloque a transcrição fonética IPA em português do Brasil sem parênteses (ex: "/daʁ ˈũmɐ oˈʎadɐ/").
              * Em "palabra_clave": A palavra ou colocação chave.
              * Em "categoria": Escolha "Colocaciones", "Expresiones Nativas", "Vocabulario", etc.
              * Em "observacion": Explique com clareza em espanhol o uso, nuances coloquiais e contrastes com o espanhol.
@@ -1760,10 +1813,11 @@ def proponer_carta_unica(
            - El significado en "reverso" DEBE corresponder ESTRICTAMENTE al sentido con el que el término se utiliza en el <contexto> y su <traduccion_contexto>.
            - PROHIBIDO poner la definición genérica de diccionario si no coincide con el significado en esa oración (por ejemplo, si el término es "pulling" y la oración es "pulling a mob", su significado es "liderar, congregar o atraer una multitud", NUNCA simplemente "tirar" o "jalar").
            - Si el término forma parte de una colocación, expresión idiomática o phrasal verb con las palabras adyacentes del contexto (ej: "pull a mob", "figure out", "take for granted"):
-             * En "frente": Coloca la colocación o término en su forma base junto con su pronunciación IPA en inglés americano (ej: "Pull a mob (/pʊl ə mɑːb/)").
+             * En "frente": Coloca ÚNICAMENTE la colocación, phrasal verb o término limpio en su forma base (ej: "Pull a mob", "Figure out"). PROHIBIDO incluir IPA ni etiquetas como "(Separable)", "(Inseparable)" o "(Sin objeto)" aquí.
+             * En "ipa": Coloca su pronunciación IPA en inglés americano SIN paréntesis (ej: "/pʊl ə mɑːb/").
              * En "palabra_clave": La palabra o colocación clave (ej: "pull a mob" o "pull").
              * En "categoria": Elige la categoría más precisa: "Colocaciones", "Expresiones Nativas", "Phrasal Verbs" o "Vocabulario".
-             * En "observacion": Explica detalladamente el contraste entre el sentido contextual y el sentido literal más común (ej: "Literalmente 'pull' es tirar o jalar, pero en la expresión 'pull a mob/crowd' se usa de forma figurada para significar convocar, liderar o atraer a un grupo grande de personas.").
+             * En "observacion": Si es un phrasal verb, indica primero si es Separable, Inseparable o Sin objeto. Explica detalladamente el contraste entre el sentido contextual y el sentido literal más común (ej: "Literalmente 'pull' es tirar o jalar, pero en la expresión 'pull a mob/crowd' se usa de forma figurada para significar convocar, liderar o atraer a un grupo grande de personas.").
 
         2. CATEGORÍAS VÁLIDAS:
            "categoria" DEBE ser una de: Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Speaking, Otros.
@@ -1784,8 +1838,10 @@ def proponer_carta_unica(
         4. IMÁGENES:
            "termino_imagen" NUNCA debe estar vacío. Debe ser una palabra visual en inglés que represente el concepto según su significado contextual.
 
-        5. PRONUNCIACIÓN IPA (ESTRICTAMENTE INGLÉS AMERICANO):
-           En el campo "frente", añade SIEMPRE la transcripción fonética IPA en inglés americano (General American, en-US) entre paréntesis al lado del término o expresión principal. Usa estándar rótico (/r/ siempre pronunciada, /ɑː/ en vez del británico /ɒ/, /oʊ/ en vez de /əʊ/). Ejemplos: "Water (/ˈwɔːtər/)", "Comment (/ˈkɑːm.ɛnt/)", "Pull a crowd (/pʊl ə kraʊd/)". PROHIBIDO usar IPA británico (RP). Para las oraciones de ejemplo, coloca su IPA americano exclusivamente en el campo "ipa" de cada ejemplo.
+        5. FRENTE LIMPIO Y PRONUNCIACIÓN IPA SEPARADA (ESTRICTAMENTE INGLÉS AMERICANO):
+           - En el campo "frente", coloca ÚNICAMENTE el término o expresión limpia, SIN IPA y SIN etiquetas entre paréntesis como "(Separable)", "(Inseparable)" o "(Sin objeto)" (esas van en "observacion").
+           - En el campo "ipa", añade SIEMPRE la transcripción fonética IPA en inglés americano (General American, en-US) SIN paréntesis. Usa estándar rótico (/r/ siempre pronunciada, /ɑː/ en vez del británico /ɒ/, /oʊ/ en vez de /əʊ/). Ejemplos: "/ˈwɔːtər/", "/ˈkɑːm.ɛnt/", "/pʊl ə kraʊd/". PROHIBIDO usar IPA británico (RP).
+           - Para las oraciones de ejemplo, coloca su IPA americano exclusivamente en el campo "ipa" de cada ejemplo.
 
         6. NIVEL CEFR:
            Asigna en "nivel_cefr" uno de: "A1", "A2", "B1", "B2", "C1", "C2".

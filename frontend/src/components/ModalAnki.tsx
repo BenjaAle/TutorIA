@@ -29,6 +29,7 @@ import {
   NIVELES_CEFR,
   extraerPalabraEscritura,
   normalizarEjemplos,
+  separarPalabraEIpa,
 } from "./anki/types";
 import ClozeWordSelector from "./anki/ClozeWordSelector";
 import AnkiCardPreview from "./anki/AnkiCardPreview";
@@ -91,8 +92,14 @@ export default function ModalAnki({
     setCartas(
       cartasIniciales.map((c) => {
         const ejemplosNorm = normalizarEjemplos(c);
+        const { palabra: frenteLimpio, ipa: ipaLegacy } = separarPalabraEIpa(
+          c.frente,
+        );
+        const ipaFinal = (c.ipa || "").trim().replace(/^\(|\)$/g, "").trim() || ipaLegacy;
         return {
           ...c,
+          frente: frenteLimpio,
+          ipa: ipaFinal,
           categoria:
             c.categoria || (origen === "speaking" ? "Speaking" : "Vocabulario"),
           ejemplos: ejemplosNorm,
@@ -104,7 +111,7 @@ export default function ModalAnki({
           ejemplos_cloze: ejemplosNorm.map(() => false),
           incluir_escritura: false,
           palabra_escritura:
-            c.palabra_escritura || extraerPalabraEscritura(c.frente),
+            c.palabra_escritura || extraerPalabraEscritura(frenteLimpio),
           nivel_cefr: c.nivel_cefr || "B1",
           sin_imagen: c.sin_imagen ?? false,
           url_imagen: c.url_imagen || "",
@@ -683,13 +690,28 @@ export default function ModalAnki({
               </Button>
             </div>
 
-            <div>
-              <Label htmlFor="anki-front">Frente (Concepto)</Label>
-              <Input
-                id="anki-front"
-                value={card?.frente || ""}
-                onChange={(e) => handleFieldChange("frente", e.target.value)}
-              />
+            <div className="space-y-3">
+              <div>
+                <Label htmlFor="anki-front">Frente (Concepto)</Label>
+                <Input
+                  id="anki-front"
+                  value={card?.frente || ""}
+                  onChange={(e) => handleFieldChange("frente", e.target.value)}
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="anki-ipa">Pronunciación (IPA)</Label>
+                <Input
+                  id="anki-ipa"
+                  className="font-mono text-sm"
+                  placeholder={
+                    language === "pt" ? "/obɾiˈɡadu/" : "/ˌmɪs.ʌndərˈstʊd/"
+                  }
+                  value={card?.ipa || ""}
+                  onChange={(e) => handleFieldChange("ipa", e.target.value)}
+                />
+              </div>
 
               {/* Switch opcional para generar Tarjeta 2 de escritura ({{type:PalabraEscritura}}) */}
               <div className="mt-2.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 space-y-2">
