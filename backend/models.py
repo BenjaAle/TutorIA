@@ -9,8 +9,7 @@ class EjemploCarta(BaseModel):
     )
     es: str = Field(description="Traducción natural al español de la oración")
     ipa: str = Field(
-        default="",
-        description="Transcripción fonética IPA precisa de toda la oración (General American en-US rótico para inglés, o pt-BR para portugués de Brasil)",
+        description="Transcripción fonética IPA precisa de toda la oración (General American en-US rótico para inglés, o pt-BR para portugués de Brasil), obligatoria en cada ejemplo"
     )
     palabra_oculta: str = Field(
         default="",
@@ -50,8 +49,7 @@ class CartaPropuesta(BaseModel):
         description="Palabra, colocación, phrasal verb o expresión principal LIMPIA en el idioma objetivo. PROHIBIDO incluir transcripción IPA ni etiquetas entre paréntesis como (Separable), (Inseparable) o (Sin objeto) aquí."
     )
     ipa: str = Field(
-        default="",
-        description="Transcripción fonética IPA precisa del término del frente (General American en-US rótico para inglés, o pt-BR para portugués de Brasil), sin paréntesis, ej: /kʌt ɔːf/ o /obɾiˈɡadu/",
+        description="OBLIGATORIO: Transcripción fonética IPA precisa del término del frente (General American en-US rótico para inglés, o pt-BR para portugués de Brasil), sin paréntesis, ej: /kʌt ɔːf/ o /obɾiˈɡadu/"
     )
     palabra_clave: str = Field(
         default="",
