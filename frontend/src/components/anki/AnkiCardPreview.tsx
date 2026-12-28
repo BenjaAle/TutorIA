@@ -89,9 +89,10 @@ export default function AnkiCardPreview({
   const [checkedWriting, setCheckedWriting] = useState(false);
 
   const tieneEscritura = Boolean(card?.incluir_escritura);
-  const { palabra: palabraVisible, ipa: ipaFrente } = separarPalabraEIpa(
+  const { palabra: palabraVisible, ipa: ipaLegacy } = separarPalabraEIpa(
     card?.frente,
   );
+  const ipaFrente = (card?.ipa || "").trim() || ipaLegacy;
   const objetivoEscritura =
     (card?.palabra_escritura || "").trim() ||
     extraerPalabraEscritura(card?.frente);

@@ -7,6 +7,7 @@ export interface EjemploCarta {
 
 export interface CartaAnki {
   frente: string;
+  ipa?: string;
   reverso: string;
   palabra_clave?: string;
   ejemplos?: EjemploCarta[];
