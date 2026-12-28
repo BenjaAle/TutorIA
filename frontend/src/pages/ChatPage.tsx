@@ -48,13 +48,55 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
   const chatBoxRef = useRef<HTMLOListElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const normalizarSimbolosLatex = (texto: string) => {
+    const mapaLatex: Record<string, string> = {
+      rightarrow: "→",
+      longrightarrow: "→",
+      to: "→",
+      leftarrow: "←",
+      longleftarrow: "←",
+      leftrightarrow: "↔",
+      longleftrightarrow: "↔",
+      Rightarrow: "⇒",
+      Longrightarrow: "⇒",
+      Leftarrow: "⇐",
+      Leftrightarrow: "⇔",
+      iff: "⇔",
+      neq: "≠",
+      ne: "≠",
+      approx: "≈",
+      times: "×",
+      cdot: "·",
+      pm: "±",
+      le: "≤",
+      leq: "≤",
+      ge: "≥",
+      geq: "≥",
+      dots: "…",
+      ldots: "…",
+    };
+
+    const patron = Object.keys(mapaLatex).join("|");
+    // 1) Reemplazar comandos LaTeX envueltos en $...$ (ej. $\rightarrow$, $\to$)
+    let limpio = texto.replace(
+      new RegExp(`\\$\\s*\\\\(${patron})\\s*\\$`, "g"),
+      (_, cmd: string) => mapaLatex[cmd] ?? _,
+    );
+    // 2) Reemplazar comandos LaTeX sueltos sin $ (ej. \rightarrow)
+    limpio = limpio.replace(
+      new RegExp(`\\\\(${patron})(?![A-Za-z])`, "g"),
+      (_, cmd: string) => mapaLatex[cmd] ?? _,
+    );
+    return limpio;
+  };
+
   // Utilidad de lectura (TTS)
   const speak = (htmlText: string) => {
     if (!window.speechSynthesis) return;
 
     // Convert html to plain text
     const temp = document.createElement("div");
-    temp.innerHTML = htmlText;
+    temp.innerHTML = normalizarSimbolosLatex(htmlText);
     const textContext = temp.textContent || temp.innerText || "";
 
     const utterance = new SpeechSynthesisUtterance(textContext);
@@ -64,7 +106,7 @@ export default function ChatPage({ selectedChatId }: ChatPageProps) {
 
   const formatearMarkdown = (texto: string) => {
     // Se anulan <> para evitar inyeccion
-    let html = texto
+    let html = normalizarSimbolosLatex(texto)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
