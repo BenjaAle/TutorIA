@@ -116,6 +116,34 @@ class ConfirmarInyeccionLocalRequest(BaseModel):
     cloze_inserts: list = []
 
 
+class GuardarFlashcardsRequest(BaseModel):
+    chat_id: int = 0
+    cartas: list
+    forzar_sin_imagen: bool = False
+    ocultar_ejemplos: bool = True
+
+
+class ActualizarFlashcardRequest(BaseModel):
+    frente: Optional[str] = None
+    ipa: Optional[str] = None
+    reverso: Optional[str] = None
+    ejemplos: Optional[list] = None
+    nota_uso: Optional[str] = None
+    categoria: Optional[str] = None
+    nivel_cefr: Optional[str] = None
+    termino_imagen: Optional[str] = None
+    imagen_url: Optional[str] = None
+    sin_imagen: Optional[bool] = None
+    ocultar_ejemplos: Optional[bool] = None
+    incluir_escritura: Optional[bool] = None
+    palabra_escritura: Optional[str] = None
+
+
+class RegistrarRepasoFlashcardRequest(BaseModel):
+    rating: Literal[1, 2, 3, 4]
+    bury_siblings: bool = True
+
+
 class NuevaHistoria(BaseModel):
     tematica: str
     nivel: str = "Avanzado C1"

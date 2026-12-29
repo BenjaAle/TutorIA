@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Integer, String, Text, Float, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Integer, String, Text, Float, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from database import Base
 import json
@@ -207,6 +207,81 @@ class ShadowingDescartado(Base):
             "item_id": self.item_id,
             "fecha": self.fecha,
         }
+
+
+class Flashcard(Base):
+    __tablename__ = "flashcards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    idioma: Mapped[str] = mapped_column(String, nullable=False, default="en", index=True)
+    categoria: Mapped[str] = mapped_column(String, nullable=False, default="Vocabulario", index=True)
+    frente: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    ipa: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    reverso: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    ejemplos_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    nota_uso: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    nivel_cefr: Mapped[str] = mapped_column(String, nullable=False, default="B1")
+    termino_imagen: Mapped[str | None] = mapped_column(String, nullable=True, default="")
+    imagen_url: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    sin_imagen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    imagen_buscada: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    audio_frente_url: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    ocultar_ejemplos: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    incluir_escritura: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    palabra_escritura: Mapped[str | None] = mapped_column(String, nullable=True, default="")
+    anki_note_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    creada_en: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    def get_ejemplos(self) -> list[dict]:
+        try:
+            data = json.loads(self.ejemplos_json or "[]")
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "idioma": self.idioma,
+            "categoria": self.categoria,
+            "frente": self.frente,
+            "ipa": self.ipa or "",
+            "reverso": self.reverso,
+            "ejemplos": self.get_ejemplos(),
+            "nota_uso": self.nota_uso or "",
+            "nivel_cefr": self.nivel_cefr or "B1",
+            "termino_imagen": self.termino_imagen or "",
+            "imagen_url": self.imagen_url or "",
+            "sin_imagen": bool(self.sin_imagen),
+            "imagen_buscada": bool(self.imagen_buscada),
+            "audio_frente_url": self.audio_frente_url or "",
+            "ocultar_ejemplos": bool(self.ocultar_ejemplos),
+            "incluir_escritura": bool(self.incluir_escritura),
+            "palabra_escritura": self.palabra_escritura or "",
+            "anki_note_id": self.anki_note_id,
+            "creada_en": self.creada_en,
+        }
+
+
+class FlashcardEstado(Base):
+    __tablename__ = "flashcard_estados"
+    __table_args__ = (
+        UniqueConstraint("flashcard_id", "tipo_tarjeta", name="uq_flashcard_tipo_tarjeta"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    flashcard_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    idioma: Mapped[str] = mapped_column(String, nullable=False, default="en", index=True)
+    tipo_tarjeta: Mapped[str] = mapped_column(String, nullable=False, default="reconocimiento")
+    estado: Mapped[str] = mapped_column(String, nullable=False, default="new", index=True)
+    due_at: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    ultimo_repaso: Mapped[str | None] = mapped_column(String, nullable=True)
+    reps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    lapses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    fsrs_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
 
 
 

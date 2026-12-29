@@ -15,6 +15,7 @@ import FoneticaPage from "./pages/FoneticaPage.tsx";
 import ClozePage from "./pages/ClozePage.tsx";
 import HomePage from "./pages/HomePage.tsx";
 import SpeakingPage from "./pages/SpeakingPage.tsx";
+import FlashcardsPage from "./pages/FlashcardsPage.tsx";
 import { Loader2 } from "lucide-react";
 
 // Variable que pasa al navegador y guarda el id del ultimo chat seleccionado
@@ -238,6 +239,17 @@ function App() {
                 onSelectChat={setSelectedChatId}
               >
                 <FoneticaPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/flashcards"
+            element={
+              <MainLayout
+                selectedChatId={selectedChatId}
+                onSelectChat={setSelectedChatId}
+              >
+                <FlashcardsPage />
               </MainLayout>
             }
           />

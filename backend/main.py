@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 from database import Base, IS_SQLITE, engine
 import db_models  # noqa: F401 - registra todos los modelos en Base.metadata
-from routers import chats, anki, historias, fonetica, vocabulario, ejercicios, speaking, shadowing
+from routers import chats, anki, historias, fonetica, vocabulario, ejercicios, speaking, shadowing, flashcards
 
 load_dotenv()
 
@@ -164,3 +164,4 @@ app.include_router(ejercicios.router)
 app.include_router(speaking.router, prefix="/api/speaking")
 app.include_router(shadowing.router, prefix="/api/speaking")
 app.include_router(shadowing.router, prefix="/api")
+app.include_router(flashcards.router)
