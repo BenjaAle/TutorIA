@@ -5,14 +5,18 @@ import re
 import requests
 
 # pyrefly: ignore [missing-import]
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 # pyrefly: ignore [missing-import]
 from fsrs import Card, Rating, Scheduler, State
+# pyrefly: ignore [missing-import]
+from google.genai import types
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from config import (
+    GEMINI_MODEL,
     api_key_pexels,
+    client,
     eliminar_carpeta_cloudinary,
     generar_y_subir_audio_cloudinary,
     get_current_user,
@@ -22,6 +26,7 @@ from db_models import Flashcard, FlashcardEstado
 from languages import get_current_language
 from models import (
     ActualizarFlashcardRequest,
+    EvaluacionSpeakingFlashcard,
     GuardarFlashcardsRequest,
     RegistrarRepasoFlashcardRequest,
 )
@@ -965,3 +970,129 @@ def eliminar_flashcard(
 
     eliminar_carpeta_cloudinary(f"tutoria/flashcards/card_{flashcard_id}")
     return {"ok": True}
+
+
+@router.post("/{flashcard_id}/practicar_speaking")
+async def practicar_speaking_flashcard(
+    flashcard_id: int,
+    audio: UploadFile = File(...),
+    duracion_segundos: float = Form(0.0),
+    user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Evalúa en vivo (sin guardar en Cloudinary ni BD) una frase o párrafo breve grabado por el usuario
+    usando el contexto completo de la flashcard que está estudiando.
+    """
+    fc = db.scalar(
+        select(Flashcard).where(
+            Flashcard.id == flashcard_id,
+            Flashcard.user_id == user_id,
+        )
+    )
+    if not fc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Flashcard no encontrada",
+        )
+
+    audio_bytes = await audio.read()
+    if len(audio_bytes) < 500:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El audio grabado es demasiado corto o está vacío. Intenta grabar una frase completa.",
+        )
+
+    raw_mime = (audio.content_type or "audio/webm").split(";")[0].strip().lower()
+    if raw_mime not in ("audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg", "audio/mp3"):
+        raw_mime = "audio/webm"
+
+    ejemplos_texto = "\n".join(
+        f"- {ej.get('en', '').strip()} ({ej.get('es', '').strip()})"
+        for ej in fc.get_ejemplos()
+        if ej.get("en", "").strip()
+    ) or "(Sin ejemplos registrados)"
+
+    contexto_carta = (
+        f"<carta>\n"
+        f"Término objetivo: {fc.frente}\n"
+        f"IPA esperado: {fc.ipa or '(no especificado)'}\n"
+        f"Categoría: {fc.categoria}\n"
+        f"Nivel CEFR: {fc.nivel_cefr}\n"
+        f"Significados estudiados:\n{fc.reverso}\n"
+        f"Nota de uso / reglas gramaticales:\n{fc.nota_uso or '(sin nota)'}\n"
+        f"Ejemplos de la carta:\n{ejemplos_texto}\n"
+        f"</carta>"
+    )
+
+    if fc.idioma == "pt":
+        prompt = f"""
+        Você é um tutor rigoroso, honesto e prático de Português do Brasil avaliando uma prática oral rápida de uma flashcard.
+        O estudante acabou de gravar uma frase ou parágrafo breve ({duracion_segundos:.1f}s) tentando aplicar ativamente o termo da carta abaixo.
+
+        {contexto_carta}
+
+        INSTRUÇÕES DE AVALIAÇÃO:
+        1. Escute o áudio com atenção e transcreva literalmente o que foi dito em "transcription" (sem corrigir silenciosamente).
+        2. Verifique se o estudante realmente utilizou o termo objetivo (ou uma conjugação/flexão válida) com o significado, registro e gramática corretos conforme <carta>.
+           - Se apenas repetiu literalmente um dos exemplos da carta sem criar algo próprio, mencione isso gentilmente em "uso_termino.comentario" e incentive criar uma frase própria na próxima vez.
+           - Se não usou o termo objetivo, marque estado_uso="no_usado" e usado_correctamente=false.
+        3. Seja objetivo e realista nas notas (0-100): não infle por cortesia, mas reconheça acertos reais.
+        4. Em "version_nativa", reescreva a mesma ideia do estudante como um brasileiro nativo falaria naturalmente, usando o termo objetivo da carta.
+        5. Em "pronunciacion_feedback" e "palabras_a_mejorar", avalie especialmente como o estudante pronunciou o termo objetivo (comparando com o IPA esperado) e fonemas críticos do português brasileiro (vogais nasais /ã/, /õ/, 'r' velar, palatalização de t/d). Use IPA pt-BR.
+        6. PUENTES LÉXICOS (ESPANHOL -> PORTUGUÊS):
+           - Se o estudante usou alguma palavra ou frase curta em espanhol por ter travado ou não lembrar do termo em português:
+             * NÃO trate isso como fracasso grave; é uma ponte natural de aprendizagem.
+             * Transcreva fielmente tanto o português quanto o espanhol em "transcription".
+             * Em "puentes_lexicos", inclua um item para CADA palavra/frase falada em espanhol: "dicho_espanol", "equivalente_ingles" (o equivalente natural em Português do Brasil), "ipa" (pt-BR), "ejemplo" (frase limpa em português sem colchetes), "ejemplo_espanol" e "explicacion" em espanhol.
+             * Se não usou palavras em espanhol, retorne "puentes_lexicos": [].
+        7. Em "correcciones_gramatica", aponte apenas erros reais (até 4). Se esteve impecável, devolva lista vazia [].
+        8. Todo o feedback, explicações e "tip_coach" devem estar em ESPANHOL (idioma materno do estudante).
+        """
+    else:
+        prompt = f"""
+        You are an objective, practical, and sharp English speaking tutor evaluating a short active-production practice from a flashcard.
+        The student just recorded a sentence or short paragraph ({duracion_segundos:.1f}s) trying to use the target card below.
+
+        {contexto_carta}
+
+        EVALUATION INSTRUCTIONS:
+        1. Listen carefully to the audio and transcribe verbatim what the student actually said in "transcription" (do NOT silently fix mistakes).
+        2. Evaluate "uso_termino" strictly against the context in <carta>:
+           - Did they use the target word/expression (or a valid tense/inflection) with the right meaning, preposition, register, and grammar (e.g., if the card notes it is Separable/Inseparable/No object, verify they respected that)?
+           - If they merely read one of the card's existing examples verbatim, still evaluate their pronunciation fairly, but note in "uso_termino.comentario" that it matched a card example and encourage inventing an original sentence next time.
+           - If they didn't use the target term at all, set estado_uso="no_usado" and usado_correctamente=false.
+        3. Be realistic and honest with scores (0-100): do not inflate scores out of politeness, and reward genuine accuracy and naturalness.
+        4. In "version_nativa", rewrite the student's exact intended idea the way a native American English speaker would naturally say it while keeping the target term.
+        5. In "pronunciacion_feedback" and "palabras_a_mejorar", pay special attention to how they pronounced the target term compared to its expected General American (en-US) IPA. Use ONLY rhotic General American (en-US) IPA (never British RP).
+        6. SPANISH CODE-SWITCHING & LEXICAL BRIDGES ("puentes_lexicos"):
+           - If the student used any Spanish word or short phrase because they got stuck or didn't know a word in English (e.g. "I had to cut off the luz..."):
+             * DO NOT penalize this harshly as a severe failure; treat it as a valid learning bridge.
+             * Transcribe faithfully both the English and Spanish parts in "transcription".
+             * In "puentes_lexicos", add one item for EVERY Spanish word/phrase spoken: "dicho_espanol", "equivalente_ingles" (natural native English equivalent), "ipa" (General American en-US rhotic), "ejemplo" (clean English example without brackets), "ejemplo_espanol", and "explicacion" in Spanish.
+             * If they spoke purely in English without Spanish, return "puentes_lexicos": [].
+        7. In "correcciones_gramatica", list only real grammar/collocation mistakes (up to 4). If flawless, return [].
+        8. Write ALL feedback, comments, explanations, and "tip_coach" in clear, concise SPANISH.
+        """
+
+    try:
+        part_audio = types.Part.from_bytes(data=audio_bytes, mime_type=raw_mime)
+        configuracion = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=EvaluacionSpeakingFlashcard,
+            temperature=0.2,
+        )
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model=GEMINI_MODEL,
+            contents=[part_audio, prompt],
+            config=configuracion,
+        )
+        limpio = response.text.replace("```json", "").replace("```", "").strip()
+        evaluacion = json.loads(limpio)
+        return {"ok": True, "evaluacion": evaluacion}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error evaluando tu frase con Gemini: {str(e)}",
+        )

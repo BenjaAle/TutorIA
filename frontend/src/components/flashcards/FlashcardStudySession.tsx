@@ -22,6 +22,7 @@ import {
   reproducirAudioFlashcard,
   simularCorreccionEscritura,
 } from "./types";
+import FlashcardSpeakingPractice from "./FlashcardSpeakingPractice";
 
 interface FlashcardStudySessionProps {
   categoria: string;
@@ -52,6 +53,7 @@ export default function FlashcardStudySession({
   const avisoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [mostrandoRespuesta, setMostrandoRespuesta] = useState(false);
   const [enviandoCalificacion, setEnviandoCalificacion] = useState(false);
+  const [speakingOcupado, setSpeakingOcupado] = useState(false);
 
   // Estado específico de ejemplos spoiler + IPA y modo escritura
   const [revealedExamples, setRevealedExamples] = useState<
@@ -198,7 +200,7 @@ export default function FlashcardStudySession({
   // Atajos de teclado en PC (Espacio = mostrar respuesta, 1/2/3/4 = calificar, R = repetir audio)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!itemActual) return;
+      if (!itemActual || speakingOcupado) return;
       const target = e.target as HTMLElement | null;
       const enInput =
         target &&
@@ -228,7 +230,7 @@ export default function FlashcardStudySession({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [itemActual, mostrandoRespuesta, enviandoCalificacion, calificar, langConfig.locale]);
+  }, [itemActual, speakingOcupado, mostrandoRespuesta, enviandoCalificacion, calificar, langConfig.locale]);
 
   // Pantalla de sesión terminada
   if (!itemActual) {
@@ -666,6 +668,11 @@ export default function FlashcardStudySession({
                       {fc.nota_uso}
                     </div>
                   )}
+
+                  <FlashcardSpeakingPractice
+                    flashcard={fc}
+                    onBusyChange={setSpeakingOcupado}
+                  />
                 </div>
               )}
             </div>
@@ -718,6 +725,11 @@ export default function FlashcardStudySession({
                       {fc.nota_uso}
                     </div>
                   )}
+
+                  <FlashcardSpeakingPractice
+                    flashcard={fc}
+                    onBusyChange={setSpeakingOcupado}
+                  />
                 </div>
               )}
             </div>
