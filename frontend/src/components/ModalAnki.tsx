@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle,
-  Check,
   EyeOff,
   Keyboard,
   Pencil,
@@ -70,12 +69,22 @@ export default function ModalAnki({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [injectedLoading, setInjectedLoading] = useState(false);
   const [savingTutoria, setSavingTutoria] = useState(false);
+  const [tambienEnviarAnki, setTambienEnviarAnki] = useState<boolean>(
+    () => localStorage.getItem("tutoria_modal_tambien_anki") === "true",
+  );
   const [lastSubmitTarget, setLastSubmitTarget] = useState<"tutoria" | "anki">(
     "tutoria",
   );
   const [sent, setSent] = useState(false);
   const [sentMode, setSentMode] = useState<
-    "tutoria" | "local" | "remote" | "apkg_fallback" | "apkg_manual"
+    | "tutoria"
+    | "ambos_local"
+    | "ambos_remote"
+    | "ambos_apkg"
+    | "local"
+    | "remote"
+    | "apkg_fallback"
+    | "apkg_manual"
   >("tutoria");
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ocultarEjemplos, setOcultarEjemplos] = useState(true);
@@ -423,8 +432,21 @@ export default function ModalAnki({
     }
   };
 
+  const toggleTambienEnviarAnki = (checked: boolean) => {
+    setTambienEnviarAnki(checked);
+    localStorage.setItem("tutoria_modal_tambien_anki", String(checked));
+  };
+
   const finalizarConExito = (
-    modo: "tutoria" | "local" | "remote" | "apkg_fallback" | "apkg_manual",
+    modo:
+      | "tutoria"
+      | "ambos_local"
+      | "ambos_remote"
+      | "ambos_apkg"
+      | "local"
+      | "remote"
+      | "apkg_fallback"
+      | "apkg_manual",
   ) => {
     setSentMode(modo);
     setSent(true);
@@ -433,16 +455,17 @@ export default function ModalAnki({
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
       onClose();
-    }, modo === "apkg_fallback" ? 2400 : 1900);
+    }, modo === "apkg_fallback" || modo === "ambos_apkg" ? 2400 : 1900);
   };
 
   const ejecutarDescargaApkg = async (
     forzarSinImagen: boolean,
-    esFallback: boolean,
+    omitirCloze = false,
   ): Promise<boolean> => {
     const cartasConIdioma = cartas.map((c) => ({
       ...c,
       idioma: c.idioma || language,
+      ...(omitirCloze ? { incluir_cloze: false, ejemplos_cloze: [] } : {}),
     }));
     const res = await fetch(`/exportar_apkg?idioma=${language}`, {
       method: "POST",
@@ -471,9 +494,6 @@ export default function ModalAnki({
     link.click();
     link.remove();
     window.URL.revokeObjectURL(downloadUrl);
-
-    await guardarVocabularioLocal();
-    finalizarConExito(esFallback ? "apkg_fallback" : "apkg_manual");
     return true;
   };
 
@@ -497,7 +517,93 @@ export default function ModalAnki({
     return false;
   };
 
-  // Guardar directamente en el panel propio de Flashcards de TutorIA (Neon + Cloudinary + FSRS)
+  // Núcleo reutilizable de la cascada de 3 niveles hacia Anki (PC local -> ngrok -> .apkg)
+  const ejecutarEnvioAnkiCore = async (
+    forzarSinImagen: boolean,
+    omitirCloze: boolean,
+  ): Promise<"local" | "remote" | "apkg_fallback" | "image_error" | "error"> => {
+    const cartasConIdioma = cartas.map((c) => ({
+      ...c,
+      idioma: c.idioma || language,
+      ...(omitirCloze ? { incluir_cloze: false, ejemplos_cloze: [] } : {}),
+    }));
+    const bodyPayload = JSON.stringify({
+      chat_id: chatId,
+      cartas: cartasConIdioma,
+      forzar_sin_imagen: forzarSinImagen,
+      ocultar_ejemplos: ocultarEjemplos,
+    });
+
+    // NIVEL 1: Intentar AnkiConnect directo en este mismo PC (127.0.0.1:8765)
+    const ankiLocalActivo = await pingAnkiLocal(700);
+    if (ankiLocalActivo) {
+      try {
+        const resPrep = await fetch(
+          `/preparar_cartas_anki?idioma=${language}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: bodyPayload,
+          },
+        );
+        const prepData = await resPrep.json().catch(() => ({}));
+        if (manejarErrorImagen(prepData)) return "image_error";
+
+        if (resPrep.ok && !prepData.error && Array.isArray(prepData.notas)) {
+          await inyectarEnAnkiLocal(prepData as AnkiPaquetePreparado);
+          if (!omitirCloze) {
+            await fetch(`/confirmar_inyeccion_local?idioma=${language}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: chatId,
+                cloze_inserts: prepData.cloze_inserts || [],
+              }),
+            });
+          }
+          return "local";
+        }
+      } catch (errLocal) {
+        console.warn(
+          "Fallo inyección directa local, probando vía remota / fallback .apkg:",
+          errLocal,
+        );
+      }
+    }
+
+    // NIVEL 2: Intentar AnkiConnect remoto vía backend (Render -> ngrok -> PC)
+    const res = await fetch(`/inyectar_cartas?idioma=${language}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: bodyPayload,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (manejarErrorImagen(data)) return "image_error";
+
+    // NIVEL 3: Si Anki no está disponible (PC apagado / Anki cerrado), caer automáticamente a .apkg
+    if (
+      data.error === "ANKI_NO_DISPONIBLE" ||
+      data.codigo === "ANKI_NO_DISPONIBLE"
+    ) {
+      const okApkg = await ejecutarDescargaApkg(forzarSinImagen, omitirCloze);
+      return okApkg ? "apkg_fallback" : "error";
+    }
+
+    if (
+      !res.ok ||
+      data.error ||
+      (typeof data.mensaje === "string" &&
+        data.mensaje.toLowerCase().includes("error"))
+    ) {
+      alert(data.error || data.mensaje || "Error de conexión con Anki");
+      return "error";
+    }
+
+    return "remote";
+  };
+
+  // Guardar en TutorIA (y opcionalmente también enviar a Anki en 1 clic sin duplicar Cloze)
   const handleGuardarEnTutorIA = async (forzarSinImagen = false) => {
     if (cartas.length === 0) {
       alert("No hay cartas para guardar.");
@@ -531,6 +637,22 @@ export default function ModalAnki({
       }
 
       await guardarVocabularioLocal();
+
+      if (tambienEnviarAnki) {
+        const resAnki = await ejecutarEnvioAnkiCore(true, true);
+        if (resAnki === "local") {
+          finalizarConExito("ambos_local");
+        } else if (resAnki === "remote") {
+          finalizarConExito("ambos_remote");
+        } else if (resAnki === "apkg_fallback") {
+          finalizarConExito("ambos_apkg");
+        } else {
+          // Ya quedó guardada en TutorIA aunque Anki fallara
+          finalizarConExito("tutoria");
+        }
+        return;
+      }
+
       finalizarConExito("tutoria");
     } catch {
       alert("Error al conectar con TutorIA.");
@@ -539,10 +661,7 @@ export default function ModalAnki({
     }
   };
 
-  // Cascada inteligente de 3 niveles:
-  // 1) PC directo (navegador -> http://127.0.0.1:8765 sin túnel)
-  // 2) Teléfono / remoto (Render -> ANKI_CONNECT_URL vía ngrok con apiKey)
-  // 3) Fallback automático a descarga .apkg si Anki no está disponible
+  // Botón "Solo Anki" (sin guardar en TutorIA)
   const handleConfirmarTodo = async (forzarSinImagen = false) => {
     if (cartas.length === 0) {
       alert("No hay cartas para enviar.");
@@ -552,86 +671,16 @@ export default function ModalAnki({
     setInjectedLoading(true);
     setImageError(null);
     try {
-      const cartasConIdioma = cartas.map((c) => ({
-        ...c,
-        idioma: c.idioma || language,
-      }));
-      const bodyPayload = JSON.stringify({
-        chat_id: chatId,
-        cartas: cartasConIdioma,
-        forzar_sin_imagen: forzarSinImagen,
-        ocultar_ejemplos: ocultarEjemplos,
-      });
-
-      // NIVEL 1: Intentar AnkiConnect directo en este mismo PC (127.0.0.1:8765)
-      const ankiLocalActivo = await pingAnkiLocal(700);
-      if (ankiLocalActivo) {
-        try {
-          const resPrep = await fetch(
-            `/preparar_cartas_anki?idioma=${language}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: bodyPayload,
-            },
-          );
-          const prepData = await resPrep.json().catch(() => ({}));
-          if (manejarErrorImagen(prepData)) return;
-
-          if (resPrep.ok && !prepData.error && Array.isArray(prepData.notas)) {
-            await inyectarEnAnkiLocal(prepData as AnkiPaquetePreparado);
-            await fetch(`/confirmar_inyeccion_local?idioma=${language}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                chat_id: chatId,
-                cloze_inserts: prepData.cloze_inserts || [],
-              }),
-            });
-            await guardarVocabularioLocal();
-            finalizarConExito("local");
-            return;
-          }
-        } catch (errLocal) {
-          console.warn(
-            "Fallo inyección directa local, probando vía remota / fallback .apkg:",
-            errLocal,
-          );
-        }
-      }
-
-      // NIVEL 2: Intentar AnkiConnect remoto vía backend (Render -> ngrok -> PC)
-      const res = await fetch(`/inyectar_cartas?idioma=${language}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: bodyPayload,
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (manejarErrorImagen(data)) return;
-
-      // NIVEL 3: Si Anki no está disponible (PC apagado / Anki cerrado), caer automáticamente a .apkg
+      const resultado = await ejecutarEnvioAnkiCore(forzarSinImagen, false);
       if (
-        data.error === "ANKI_NO_DISPONIBLE" ||
-        data.codigo === "ANKI_NO_DISPONIBLE"
+        resultado === "local" ||
+        resultado === "remote" ||
+        resultado === "apkg_fallback"
       ) {
-        await ejecutarDescargaApkg(forzarSinImagen, true);
-        return;
+        await guardarVocabularioLocal();
+        finalizarConExito(resultado);
       }
-
-      if (
-        !res.ok ||
-        data.error ||
-        (typeof data.mensaje === "string" &&
-          data.mensaje.toLowerCase().includes("error"))
-      ) {
-        alert(data.error || data.mensaje || "Error de conexión");
-        return;
-      }
-
-      await guardarVocabularioLocal();
-      finalizarConExito("remote");
-    } catch (err) {
+    } catch {
       alert("Error al conectar.");
     } finally {
       setInjectedLoading(false);
@@ -1109,25 +1158,24 @@ export default function ModalAnki({
           />
         </div>
 
-        <DialogFooter className="m-0 items-center rounded-none px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:py-3.5 sm:justify-between border-t border-border bg-background shrink-0 z-10">
-          <p
-            className="text-xs text-muted-foreground hidden md:block"
-            aria-live="polite"
-          >
-            {sent ? (
-              <span className="flex items-center gap-1.5 text-success font-medium">
-                <Check className="size-3.5" aria-hidden="true" />
-                {sentMode === "tutoria"
-                  ? "Guardadas en TutorIA"
-                  : "Enviadas a Anki"}
-              </span>
-            ) : (
-              <>
-                Mazo destino: <span className="text-foreground">{langConfig.deckName}</span>
-              </>
-            )}
-          </p>
-          <div className="flex gap-2 w-full md:w-auto">
+        <DialogFooter className="m-0 flex-col gap-2.5 sm:flex-row items-stretch sm:items-center rounded-none px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:py-3.5 sm:justify-between border-t border-border bg-background shrink-0 z-10">
+          <div className="flex items-center justify-between sm:justify-start gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={tambienEnviarAnki}
+                onChange={(e) => toggleTambienEnviarAnki(e.target.checked)}
+                disabled={sent || injectedLoading || savingTutoria}
+                className="size-4 rounded accent-primary cursor-pointer"
+              />
+              <span>También enviar a Anki</span>
+            </label>
+            <span className="text-[11px] text-muted-foreground hidden lg:inline">
+              • Mazo: <span className="text-foreground">{langConfig.deckName}</span>
+            </span>
+          </div>
+
+          <div className="flex gap-2 w-full sm:w-auto">
             <DialogClose
               render={
                 <Button
@@ -1140,18 +1188,24 @@ export default function ModalAnki({
             </DialogClose>
             <Button
               variant="secondary"
-              className="h-9 px-3 flex-1 md:flex-initial text-xs sm:text-sm"
+              className="h-9 px-3 flex-1 sm:flex-initial text-xs sm:text-sm"
               onClick={() => handleConfirmarTodo(false)}
               disabled={sent || injectedLoading || savingTutoria}
             >
-              {injectedLoading ? "Enviando..." : "Enviar a Anki"}
+              {injectedLoading ? "Enviando..." : "Solo Anki"}
             </Button>
             <Button
-              className="h-9 px-3.5 sm:px-4 flex-1 md:flex-initial text-xs sm:text-sm"
+              className="h-9 px-3.5 sm:px-4 flex-1 sm:flex-initial text-xs sm:text-sm"
               onClick={() => handleGuardarEnTutorIA(false)}
               disabled={sent || injectedLoading || savingTutoria}
             >
-              {savingTutoria ? "Guardando..." : "Guardar en TutorIA"}
+              {savingTutoria
+                ? tambienEnviarAnki
+                  ? "Guardando en ambos..."
+                  : "Guardando..."
+                : tambienEnviarAnki
+                  ? "Guardar en ambos"
+                  : "Guardar en TutorIA"}
             </Button>
           </div>
         </DialogFooter>
@@ -1214,13 +1268,19 @@ export default function ModalAnki({
                 <p className="text-xs font-medium text-emerald-700/80 dark:text-emerald-300/80">
                   {sentMode === "tutoria"
                     ? `TutorIA Flashcards • Mazo: ${langConfig.deckName}`
-                    : sentMode === "apkg_fallback"
-                      ? "Anki no estaba conectado — abre el archivo para importarlo"
-                      : sentMode === "apkg_manual"
-                        ? `Mazo: ${langConfig.deckName} • Abre el archivo para importarlo`
-                        : sentMode === "local"
-                          ? `Anki local • Mazo: ${langConfig.deckName}`
-                          : `Anki vía PC • Mazo: ${langConfig.deckName}`}
+                    : sentMode === "ambos_local"
+                      ? `TutorIA + Anki local • Mazo: ${langConfig.deckName}`
+                      : sentMode === "ambos_remote"
+                        ? `TutorIA + Anki vía PC • Mazo: ${langConfig.deckName}`
+                        : sentMode === "ambos_apkg"
+                          ? "Guardada en TutorIA + archivo .apkg descargado"
+                          : sentMode === "apkg_fallback"
+                            ? "Anki no estaba conectado — abre el archivo para importarlo"
+                            : sentMode === "apkg_manual"
+                              ? `Mazo: ${langConfig.deckName} • Abre el archivo para importarlo`
+                              : sentMode === "local"
+                                ? `Anki local • Mazo: ${langConfig.deckName}`
+                                : `Anki vía PC • Mazo: ${langConfig.deckName}`}
                 </p>
               </div>
             </div>
