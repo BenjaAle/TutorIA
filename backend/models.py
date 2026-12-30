@@ -116,6 +116,34 @@ class ConfirmarInyeccionLocalRequest(BaseModel):
     cloze_inserts: list = []
 
 
+class GuardarFlashcardsRequest(BaseModel):
+    chat_id: int = 0
+    cartas: list
+    forzar_sin_imagen: bool = False
+    ocultar_ejemplos: bool = True
+
+
+class ActualizarFlashcardRequest(BaseModel):
+    frente: Optional[str] = None
+    ipa: Optional[str] = None
+    reverso: Optional[str] = None
+    ejemplos: Optional[list] = None
+    nota_uso: Optional[str] = None
+    categoria: Optional[str] = None
+    nivel_cefr: Optional[str] = None
+    termino_imagen: Optional[str] = None
+    imagen_url: Optional[str] = None
+    sin_imagen: Optional[bool] = None
+    ocultar_ejemplos: Optional[bool] = None
+    incluir_escritura: Optional[bool] = None
+    palabra_escritura: Optional[str] = None
+
+
+class RegistrarRepasoFlashcardRequest(BaseModel):
+    rating: Literal[1, 2, 3, 4]
+    bury_siblings: bool = True
+
+
 class NuevaHistoria(BaseModel):
     tematica: str
     nivel: str = "Avanzado C1"
@@ -411,5 +439,69 @@ class FraseShadowingPropuesta(BaseModel):
     )
     foco_ritmo: str = Field(
         description="Breve nota en español (3-6 palabras) sobre qué entonar o enlazar"
+    )
+
+
+class CorreccionGramaticaBreve(BaseModel):
+    original: str = Field(
+        description="Fragmento exacto dicho por el estudiante que contiene el error"
+    )
+    correccion: str = Field(description="Forma correcta y natural")
+    explicacion: str = Field(description="Explicación corta y clara en español")
+
+
+class PalabraPronunciacionBreve(BaseModel):
+    palabra: str = Field(description="Palabra pronunciada con imprecisión")
+    ipa: str = Field(
+        description="Transcripción IPA en General American en-US rótico o portugués de Brasil pt-BR"
+    )
+    consejo: str = Field(description="Consejo fonético práctico y corto en español")
+
+
+class UsoTerminoFlashcard(BaseModel):
+    usado_correctamente: bool = Field(
+        description="True si el estudiante usó el término objetivo (o una flexión/conjugación válida) con el sentido y gramática correctos"
+    )
+    estado_uso: Literal[
+        "excelente", "correcto_con_detalles", "incorrecto", "no_usado"
+    ] = Field(description="Valoración del uso del término objetivo de la carta")
+    comentario: str = Field(
+        description="Evaluación breve y directa en español sobre cómo aplicó el término según el contexto, significados y nota de uso de la carta"
+    )
+
+
+class EvaluacionSpeakingFlashcard(BaseModel):
+    transcription: str = Field(
+        description="Transcripción literal y fiel de lo que dijo el estudiante (sin inventar ni corregir silenciosamente)"
+    )
+    score: int = Field(
+        ge=0,
+        le=100,
+        description="Puntaje realista de 0 a 100 combinando uso correcto del término, gramática, naturalidad y pronunciación",
+    )
+    uso_termino: UsoTerminoFlashcard
+    version_nativa: str = Field(
+        description="Cómo diría un hablante nativo la misma idea del estudiante usando de forma natural el término objetivo de la carta"
+    )
+    pronunciacion_score: int = Field(
+        ge=0, le=100, description="Puntaje realista de 0 a 100 de pronunciación y claridad"
+    )
+    pronunciacion_feedback: str = Field(
+        description="Comentario breve en español sobre pronunciación, poniendo especial atención en el término objetivo"
+    )
+    palabras_a_mejorar: List[PalabraPronunciacionBreve] = Field(
+        default=[],
+        description="Hasta 4 palabras con pronunciación mejorable (vacío [] si la pronunciación fue clara)",
+    )
+    correcciones_gramatica: List[CorreccionGramaticaBreve] = Field(
+        default=[],
+        description="Hasta 4 correcciones gramaticales o de colocación reales (vacío [] si estuvo impecable)",
+    )
+    puentes_lexicos: List[PuenteLexicoPropuesta] = Field(
+        default=[],
+        description="Palabras o frases que el estudiante dijo en español al trabarse, con su equivalente natural en el idioma objetivo, IPA, ejemplo y explicación. Vacío [] si no usó español.",
+    )
+    tip_coach: str = Field(
+        description="1 consejo breve y accionable en español (1-2 frases) para dominar el uso real de esta carta"
     )
 

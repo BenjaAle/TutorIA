@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { MessageSquare, BookOpen, Speech, TextCursorInput, Mic } from "lucide-react";
+import { MessageSquare, BookOpen, Speech, TextCursorInput, Mic, Layers } from "lucide-react";
 //import { useLanguage } from "../context/LanguageContext";
 // import LanguageFlag from "../components/LanguageFlag";
 
@@ -32,7 +32,7 @@ export default function HomePage() {
             </div>
             <div>
               <dt className="text-muted-foreground">Flashcards</dt>
-              <dd className="mt-1 font-serif text-2xl text-foreground">Anki</dd>
+              <dd className="mt-1 font-serif text-2xl text-foreground">FSRS</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Imágenes</dt>
@@ -79,6 +79,16 @@ export default function HomePage() {
                 <span className="font-medium">Ir a Historias</span>
                 <span className="text-xs text-muted-foreground">
                   Lee cuentos personalizados e incorpora palabras a tu mazo.
+                </span>
+              </Link>
+              <Link
+                to="/flashcards"
+                className="group flex flex-col gap-2 rounded-xl border border-border p-4 transition-colors hover:border-primary/50 hover:bg-primary/5"
+              >
+                <Layers className="size-6 text-amber-500 group-hover:scale-110 transition-transform" />
+                <span className="font-medium">Ir a Flashcards</span>
+                <span className="text-xs text-muted-foreground">
+                  Repasa tu vocabulario con repetición espaciada (FSRS) y modo escritura.
                 </span>
               </Link>
               <Link

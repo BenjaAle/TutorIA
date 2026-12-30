@@ -603,9 +603,13 @@ def proponer_cartas(
         - Speaking
         - Otros
 
-        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos' — CORRESPONDENCIA EXACTA 1-A-1):
+        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos' — CORRESPONDENCIA EXACTA 1-A-1 Y TIEMPOS VERBALES):
         - Si en "reverso" enumeras N significados distintos (ej. 1., 2., 3., ... N.), la lista "ejemplos" DEBE tener EXACTAMENTE N elementos, en el MISMO orden (el ejemplo 1 ilustra el significado 1, el ejemplo 2 ilustra el significado 2, ..., y el ejemplo N ilustra el significado N). Cuenta cuántos significados pusiste en "reverso" y verifica que NO falte ninguno en "ejemplos".
-        - Si el término tiene solo 1 significado, crea al menos 2 ejemplos naturales y cotidianos en portugués de Brasil (puedes reutilizar el ejemplo que dio el tutor como primer ejemplo y crear un segundo ejemplo nuevo).
+          * Además, si el término es un verbo o expresión verbal, VARÍA obligatoriamente los tiempos verbales a lo largo de esos N ejemplos (combinando presente, pretérito perfeito y tempo composto/voz passiva con particípio) sin repetir siempre el mismo tiempo verbal.
+        - Si el término tiene solo 1 significado:
+          * VERBO REGULAR: Crea EXACTAMENTE 2 ejemplos (uno en presente y otro en pretérito perfeito o tempo composto con particípio).
+          * VERBO IRREGULAR (o con particípio irregular, ej. fazer/feito, pôr/posto, trazer/trouxe, vir/vindo, pagar/pago): Crea EXACTAMENTE 3 ejemplos cubriendo presente, pretérito perfeito y particípio (en tempo composto o voz passiva).
+          * Cualquier otro término de 1 significado: Crea al menos 2 ejemplos naturales y cotidianos en portugués de Brasil (puedes reutilizar el ejemplo que dio el tutor como primer ejemplo y crear un segundo ejemplo nuevo).
         - En CADA objeto de la lista "ejemplos":
           * "en": Oración de ejemplo completa y natural en portugués de Brasil (la clave JSON se llama 'en' por compatibilidad estructural). ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
           * "es": Traducción natural al español (texto plano).
@@ -640,11 +644,12 @@ def proponer_cartas(
         - Speaking
         - Otros
 
-        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos' — CORRESPONDENCIA EXACTA 1-A-1):
+        REGLA 3 (LISTA DE EJEMPLOS EN 'ejemplos' — CORRESPONDENCIA EXACTA 1-A-1 Y TIEMPOS VERBALES):
         - PRIORIDAD MÁXIMA (MÚLTIPLES SIGNIFICADOS / PHRASAL VERBS): Si el término pertenece a "Phrasal Verbs" o si en "reverso" enumeras N significados distintos (1., 2., 3., ... N.), la lista "ejemplos" DEBE tener EXACTAMENTE N elementos, en el MISMO orden exacto: el ejemplo 1 ilustra el significado 1, el ejemplo 2 ilustra el significado 2, ..., hasta el ejemplo N para el significado N. Cuenta tus significados en "reverso" antes de cerrar "ejemplos" y verifica que la cantidad coincida 1-a-1 (si hay 4 significados, DEBE haber 4 ejemplos; nunca 3).
+          * VARIEDAD DE TIEMPOS VERBALES: Cuando ese término de múltiples significados sea un verbo o phrasal verb, DISTRIBUYE obligatoriamente los tiempos verbales a lo largo de los N ejemplos (presente, pasado simple y presente perfecto usando el participio) para cubrir sus distintas conjugaciones sin repetir siempre el mismo tiempo — especialmente importante cuando el verbo base es irregular (ej. break/broke/broken, give/gave/given, cut/cut/cut).
         - Si solo tiene 1 significado:
           * VERBO REGULAR: Crea EXACTAMENTE 2 ejemplos (uno en presente y otro en pasado simple o presente perfecto).
-          * VERBO IRREGULAR: Crea EXACTAMENTE 3 ejemplos (presente, pasado simple y presente perfecto usando el participio).
+          * VERBO IRREGULAR (o phrasal verb con verbo irregular): Crea EXACTAMENTE 3 ejemplos (presente, pasado simple y presente perfecto usando el participio).
           * Cualquier otro término de 1 significado: Crea al menos 2 ejemplos representativos.
         - En CADA objeto de la lista "ejemplos":
           * "en": Oración de ejemplo en inglés completa y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA dentro de este campo.
@@ -1791,9 +1796,12 @@ def proponer_carta_unica(
              * Em "observacion": Explique com clareza em espanhol o uso, nuances coloquiais e contrastes com o espanhol.
         2. CATEGORIAS VÁLIDAS:
            Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Speaking, Otros.
-        3. LISTA DE EXEMPLOS ("ejemplos"):
-           - PRIMEIRO EXEMPLO: A frase exata do <contexto> em português limpo (sem colchetes), sua tradução ao espanhol ("es") e a transcrição fonética IPA completa da frase em português brasileiro no campo "ipa".
-           - SEGUNDO EXEMPLO: Uma frase nova e natural aplicando o termo no mesmo sentido contextual, com sua tradução ("es") e transcrição fonética IPA completa em português brasileiro no campo "ipa".
+        3. LISTA DE EXEMPLOS ("ejemplos") E TEMPOS VERBAIS:
+           - PRIMEIRO EXEMPLO: Sempre a frase exata do <contexto> em português limpo (sem colchetes), sua tradução ao espanhol ("es") e a transcrição fonética IPA completa da frase em português brasileiro no campo "ipa".
+           - EXEMPLOS ADICIONAIS (no mesmo sentido contextual, com "es", "ipa" pt-BR e "palabra_oculta"):
+             * Se o termo for um VERBO IRREGULAR (ou verbo com particípio irregular, ex: fazer/feito, trazer/trouxe, pôr/posto, vir/vindo, pagar/pago): inclua 3 exemplos no total (o do <contexto> + 2 frases novas cobrindo as formas verbais que faltam entre presente, pretérito perfeito e particípio em tempo composto/voz passiva).
+             * Se o termo for um VERBO REGULAR: inclua 2 exemplos no total (o do <contexto> + 1 frase nova usando um tempo verbal DIFERENTE do <contexto>: ex. presente vs pretérito perfeito ou particípio).
+             * Para outros termos (substantivos, adjetivos, expressões não verbais): inclua 2 exemplos no total (o do <contexto> + 1 frase nova natural).
         4. FRENTE LIMPO E PRONÚNCIA IPA SEPARADA (OBRIGATÓRIO):
            - Em "frente": Coloque APENAS a palavra ou expressão limpa em português do Brasil, sem IPA e sem parênteses.
            - Em "ipa": Coloque SEMPRE a transcrição fonética IPA em português do Brasil sem parênteses (ex: "/obɾiˈɡadu/", "/daʁ ˈũmɐ oˈʎadɐ/"). NUNCA deixe vazio.
@@ -1825,18 +1833,22 @@ def proponer_carta_unica(
         2. CATEGORÍAS VÁLIDAS:
            "categoria" DEBE ser una de: Vocabulario, Phrasal Verbs, Falsos Amigos, Verbos Irregulares, Gramatica y Teoria, Expresiones Nativas, Colocaciones, Speaking, Otros.
 
-        3. LISTA DE EJEMPLOS ("ejemplos"):
-           - Debes incluir exactamente 2 objetos en el arreglo "ejemplos":
+        3. LISTA DE EJEMPLOS ("ejemplos") Y TIEMPOS VERBALES:
+           - CANTIDAD Y TIEMPOS VERBALES:
+             * Si el término es un VERBO IRREGULAR (o phrasal verb con verbo irregular): incluye 3 ejemplos en total — el 1º es exactamente el <contexto>, y los otros 2 son oraciones nuevas en el mismo sentido contextual que cubran las formas verbales faltantes entre presente, pasado simple y presente perfecto (participio).
+             * Si el término es un VERBO REGULAR (o phrasal verb regular): incluye 2 ejemplos en total — el 1º es el <contexto> y el 2º una oración nueva en un tiempo verbal DISTINTO al del <contexto> (si el contexto está en presente, usa pasado simple o presente perfecto; si el contexto ya está en pasado, usa presente o presente perfecto).
+             * Para sustantivos, adjetivos u otras expresiones no verbales: incluye 2 ejemplos en total (el 1º del <contexto> y el 2º una oración nueva).
+           - ESTRUCTURA DE CADA EJEMPLO:
              * PRIMER EJEMPLO:
                - "en": Debe ser EXACTAMENTE la oración del contexto (<contexto>) en inglés limpio y natural. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
                - "es": Debe ser EXACTAMENTE la traducción de la historia (<traduccion_contexto>) si está disponible, o su traducción natural.
                - "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US), rótico con /r/ pronunciada, usando /ɑː/ en vez de /ɒ/ y /oʊ/ en vez de /əʊ/. PROHIBIDO IPA británico (RP).
                - "palabra_oculta": La palabra o colocación exacta presente en la oración que el estudiante está aprendiendo. Sin corchetes.
-             * SEGUNDO EJEMPLO:
-               - "en": Una oración nueva y natural que use el término en este MISMO sentido contextual. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
+             * EJEMPLOS ADICIONALES (2º y, si aplica verbo irregular, 3º):
+               - "en": Oración nueva y natural que use el término en este MISMO sentido contextual aplicando el tiempo verbal requerido. ESTRICTAMENTE PROHIBIDO usar corchetes [ ] o guiones bajos (____), y NO mezcles el IPA aquí.
                - "es": Su traducción natural al español.
                - "ipa": Transcripción fonética IPA ESTRICTAMENTE en inglés americano (General American, en-US), rótico con /r/ pronunciada, usando /ɑː/ en vez de /ɒ/ y /oʊ/ en vez de /əʊ/. PROHIBIDO IPA británico (RP).
-               - "palabra_oculta": La palabra o colocación exacta presente en la oración. Sin corchetes.
+               - "palabra_oculta": La palabra o colocación exacta (en su forma flexionada/conjugada) presente en la oración. Sin corchetes.
 
         4. IMÁGENES:
            "termino_imagen" NUNCA debe estar vacío. Debe ser una palabra visual en inglés que represente el concepto según su significado contextual.
