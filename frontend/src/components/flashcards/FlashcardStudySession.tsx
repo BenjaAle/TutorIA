@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   Keyboard,
+  Loader2,
   Pencil,
   RotateCcw,
   Trash2,
@@ -23,6 +24,8 @@ import {
   simularCorreccionEscritura,
 } from "./types";
 import FlashcardSpeakingPractice from "./FlashcardSpeakingPractice";
+import KindleSelection from "../KindleSelection";
+import ModalAnki, { type CartaAnki } from "../ModalAnki";
 
 interface FlashcardStudySessionProps {
   categoria: string;
@@ -41,7 +44,7 @@ export default function FlashcardStudySession({
   onEditarCarta,
   onEliminarCarta,
 }: FlashcardStudySessionProps) {
-  const { langConfig } = useLanguage();
+  const { language, langConfig } = useLanguage();
   const [cola, setCola] = useState<FlashcardSesionItem[]>(itemsIniciales);
   const [completadas, setCompletadas] = useState(0);
   const [totalSesion, setTotalSesion] = useState(itemsIniciales.length);
@@ -54,6 +57,16 @@ export default function FlashcardStudySession({
   const [mostrandoRespuesta, setMostrandoRespuesta] = useState(false);
   const [enviandoCalificacion, setEnviandoCalificacion] = useState(false);
   const [speakingOcupado, setSpeakingOcupado] = useState(false);
+
+  // Estado para seleccionar palabras de los ejemplos y abrir + Anki
+  const [generandoCartaEjemplo, setGenerandoCartaEjemplo] = useState(false);
+  const [ankiModalEjemploOpen, setAnkiModalEjemploOpen] = useState(false);
+  const [cartasEjemploPropuestas, setCartasEjemploPropuestas] = useState<
+    CartaAnki[]
+  >([]);
+  const [palabrasAgregadasEjemplos, setPalabrasAgregadasEjemplos] = useState<
+    string[]
+  >([]);
 
   // Estado específico de ejemplos spoiler + IPA y modo escritura
   const [revealedExamples, setRevealedExamples] = useState<
@@ -88,6 +101,7 @@ export default function FlashcardStudySession({
     setRevealedExamples({});
     setRevealedIpas({});
     setTypedAttempt("");
+    setPalabrasAgregadasEjemplos([]);
 
     if (!itemActual) return;
     if (autoplay) {
@@ -197,10 +211,68 @@ export default function FlashcardStudySession({
     [itemActual, enviandoCalificacion, mostrarToastAviso],
   );
 
+  const abrirAnkiDesdeEjemplo = async (
+    palabra: string,
+    contexto: string,
+    traduccionContexto: string = "",
+  ) => {
+    if (generandoCartaEjemplo) return;
+    setGenerandoCartaEjemplo(true);
+    try {
+      const res = await fetch(`/proponer_carta_unica?idioma=${language}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          palabra,
+          contexto,
+          traduccion_contexto: traduccionContexto,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error || !data.cartas?.length) {
+        alert(data.error || "No se pudo generar la propuesta de carta con IA.");
+        return;
+      }
+      setCartasEjemploPropuestas(data.cartas);
+      setAnkiModalEjemploOpen(true);
+    } catch {
+      alert("Error de conexión al proponer la carta.");
+    } finally {
+      setGenerandoCartaEjemplo(false);
+    }
+  };
+
+  const resaltarPalabrasEnEjemplo = (texto: string) => {
+    const escapado = texto
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    if (palabrasAgregadasEjemplos.length === 0) return escapado;
+
+    const ordenadas = [...palabrasAgregadasEjemplos]
+      .filter((p) => p.trim().length >= 2)
+      .sort((a, b) => b.length - a.length);
+    if (ordenadas.length === 0) return escapado;
+
+    const patron = ordenadas
+      .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|");
+    return escapado.replace(
+      new RegExp(`(${patron})`, "gi"),
+      '<mark class="bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 px-1 rounded">$1</mark>',
+    );
+  };
+
   // Atajos de teclado en PC (Espacio = mostrar respuesta, 1/2/3/4 = calificar, R = repetir audio)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!itemActual || speakingOcupado) return;
+      if (
+        !itemActual ||
+        speakingOcupado ||
+        generandoCartaEjemplo ||
+        ankiModalEjemploOpen
+      )
+        return;
       const target = e.target as HTMLElement | null;
       const enInput =
         target &&
@@ -230,7 +302,16 @@ export default function FlashcardStudySession({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [itemActual, speakingOcupado, mostrandoRespuesta, enviandoCalificacion, calificar, langConfig.locale]);
+  }, [
+    itemActual,
+    speakingOcupado,
+    generandoCartaEjemplo,
+    ankiModalEjemploOpen,
+    mostrandoRespuesta,
+    enviandoCalificacion,
+    calificar,
+    langConfig.locale,
+  ]);
 
   // Pantalla de sesión terminada
   if (!itemActual) {
@@ -279,6 +360,12 @@ export default function FlashcardStudySession({
     if (!fc.ejemplos || fc.ejemplos.length === 0) return null;
     return (
       <div className="space-y-2 text-left pt-2">
+        {generandoCartaEjemplo && (
+          <div className="flex items-center gap-1.5 text-xs text-primary font-medium px-1">
+            <Loader2 className="size-3.5 animate-spin" />
+            <span>Generando carta desde el ejemplo...</span>
+          </div>
+        )}
         {fc.ejemplos.map((ex, idx) => {
           const textoTarget = (ex.en || "").trim();
           const textoEs = (ex.es || "").trim();
@@ -336,20 +423,51 @@ export default function FlashcardStudySession({
                   {textoEs}
                 </p>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleRevealExample(idx)}
-                    className="flex-1 min-w-0 text-left px-3 py-2 rounded-lg bg-muted/75 hover:bg-muted transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  <div
+                    onClick={() => {
+                      if (!revelado) toggleRevealExample(idx);
+                    }}
+                    className={cn(
+                      "flex-1 min-w-0 text-left px-3 py-2 rounded-lg bg-muted/75 transition-colors flex items-center justify-between gap-2",
+                      !revelado && "hover:bg-muted cursor-pointer",
+                    )}
                   >
                     <span
                       className={cn(
                         "font-serif text-foreground italic transition-all duration-200",
-                        !revelado && "blur-[6px] opacity-60 select-none",
+                        revelado
+                          ? "flashcard-example-selectable select-text"
+                          : "blur-[6px] opacity-60 select-none",
                       )}
+                      data-en={textoTarget}
+                      data-es={textoEs}
+                      dangerouslySetInnerHTML={{
+                        __html: `"${resaltarPalabrasEnEjemplo(textoTarget)}"`,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleRevealExample(idx);
+                      }}
+                      className={cn(
+                        "shrink-0 text-[11px] text-muted-foreground inline-flex items-center gap-1 rounded transition-colors cursor-pointer",
+                        revelado
+                          ? "p-1 hover:text-foreground hover:bg-muted"
+                          : "hover:text-foreground",
+                      )}
+                      title={
+                        revelado
+                          ? "Volver a ocultar ejemplo"
+                          : "Mostrar ejemplo"
+                      }
+                      aria-label={
+                        revelado
+                          ? "Volver a ocultar ejemplo"
+                          : "Mostrar ejemplo"
+                      }
                     >
-                      "{textoTarget}"
-                    </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground inline-flex items-center gap-1">
                       {revelado ? (
                         <EyeOff className="size-3.5" />
                       ) : (
@@ -358,8 +476,8 @@ export default function FlashcardStudySession({
                           <span>Ver</span>
                         </>
                       )}
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                   {audioBtn}
                 </div>
                 {ipaBlock}
@@ -373,9 +491,14 @@ export default function FlashcardStudySession({
               className="text-sm bg-muted/35 p-3 rounded-xl border border-border/60 space-y-1.5"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="font-serif text-foreground italic flex-1 min-w-0">
-                  "{textoTarget}"
-                </p>
+                <p
+                  className="flashcard-example-selectable font-serif text-foreground italic flex-1 min-w-0 select-text"
+                  data-en={textoTarget}
+                  data-es={textoEs}
+                  dangerouslySetInnerHTML={{
+                    __html: `"${resaltarPalabrasEnEjemplo(textoTarget)}"`,
+                  }}
+                />
                 {audioBtn}
               </div>
               {textoEs && (
@@ -809,6 +932,34 @@ export default function FlashcardStudySession({
           </div>
         )}
       </div>
+
+      {/* Botón flotante + Anki al seleccionar texto dentro de los ejemplos */}
+      {mostrandoRespuesta && (
+        <KindleSelection
+          selector=".flashcard-example-selectable"
+          onRequestAnki={abrirAnkiDesdeEjemplo}
+        />
+      )}
+
+      {ankiModalEjemploOpen && (
+        <ModalAnki
+          isOpen={ankiModalEjemploOpen}
+          onClose={() => setAnkiModalEjemploOpen(false)}
+          cartasIniciales={cartasEjemploPropuestas}
+          chatId={0}
+          origen="historia"
+          onSuccess={(cartasGuardadas) => {
+            const nuevas = cartasGuardadas
+              .map((c) => (c.palabra_clave || c.frente || "").trim())
+              .filter(Boolean);
+            if (nuevas.length > 0) {
+              setPalabrasAgregadasEjemplos((prev) =>
+                Array.from(new Set([...prev, ...nuevas])),
+              );
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
