@@ -516,11 +516,11 @@ export default function FlashcardStudySession({
 
   const renderImagen = () =>
     !fc.sin_imagen && fc.imagen_url ? (
-      <div className="overflow-hidden rounded-xl border border-border bg-muted/20 max-h-52 flex items-center justify-center">
+      <div className="flex justify-center">
         <img
           src={fc.imagen_url}
           alt={fc.termino_imagen || fc.frente}
-          className="w-full h-40 sm:h-48 object-cover"
+          className="max-h-56 sm:max-h-64 max-w-full w-auto h-auto rounded-xl border border-border object-contain shadow-2xs"
         />
       </div>
     ) : null;

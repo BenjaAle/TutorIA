@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import {
   AlertCircle,
+  Brain,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -91,11 +93,15 @@ export default function FlashcardSpeakingPractice({
   const [resultado, setResultado] =
     useState<EvaluacionSpeakingFlashcard | null>(null);
 
-  // Estado para crear cartas con + Anki desde "Así lo diría un nativo"
+  // Estado para crear cartas con + Anki desde "Así lo diría un nativo", Puentes Léxicos y Correcciones
   const [generandoCartaAnki, setGenerandoCartaAnki] = useState(false);
   const [ankiModalOpen, setAnkiModalOpen] = useState(false);
   const [cartasPropuestas, setCartasPropuestas] = useState<CartaAnki[]>([]);
   const [palabrasAgregadas, setPalabrasAgregadas] = useState<string[]>([]);
+  const [itemsAgregados, setItemsAgregados] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [pendingItemKey, setPendingItemKey] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -150,6 +156,8 @@ export default function FlashcardSpeakingPractice({
     setAnkiModalOpen(false);
     setCartasPropuestas([]);
     setPalabrasAgregadas([]);
+    setItemsAgregados(new Set());
+    setPendingItemKey(null);
   }, [flashcard.id]);
 
   // Limpiar al desmontar
@@ -351,6 +359,71 @@ export default function FlashcardSpeakingPractice({
     setResultado(null);
     setErrorMsg(null);
     setPalabrasAgregadas([]);
+    setItemsAgregados(new Set());
+    setPendingItemKey(null);
+  };
+
+  const abrirAnkiDesdePuente = (puente: PuenteLexicoItem, key: string) => {
+    const cleanExample = (puente.ejemplo || "").replace(/\[|\]/g, "").trim();
+    const cleanWord = (puente.equivalente_ingles || "")
+      .replace(/\[|\]/g, "")
+      .trim();
+    const rawIpa = (puente.ipa || "").trim().replace(/^\/|\/$/g, "").trim();
+    const cleanIpa = rawIpa ? `/${rawIpa}/` : "";
+    const ejemploEsp =
+      puente.ejemplo_espanol && puente.ejemplo_espanol.trim()
+        ? puente.ejemplo_espanol.trim()
+        : `Dicho en español: "${puente.dicho_espanol}".`;
+
+    setPendingItemKey(key);
+    setCartasPropuestas([
+      {
+        frente: cleanWord,
+        ipa: cleanIpa,
+        palabra_clave: cleanWord,
+        reverso: puente.dicho_espanol,
+        ejemplos: cleanExample
+          ? [
+              {
+                en: cleanExample,
+                es: ejemploEsp,
+                palabra_oculta: cleanWord,
+              },
+            ]
+          : [],
+        ejemplo_ingles: cleanExample,
+        ejemplo_espanol: cleanExample ? ejemploEsp : "",
+        termino_imagen: cleanWord,
+        categoria: "Speaking",
+        observacion: `Puente léxico (dijiste "${puente.dicho_espanol}"): ${puente.explicacion}`,
+      },
+    ]);
+    setAnkiModalOpen(true);
+  };
+
+  const abrirAnkiDesdeCorreccion = (
+    corr: CorreccionGramaticaBreve,
+    key: string,
+  ) => {
+    const cleanWordForImage = (corr.correccion || "")
+      .replace(/[^a-zA-Z\s]/g, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 3)
+      .join(" ");
+
+    setPendingItemKey(key);
+    setCartasPropuestas([
+      {
+        frente: corr.correccion,
+        reverso: `❌ Error previo: "${corr.original}"\n\n💡 Explicación: ${corr.explicacion}`,
+        ejemplo_ingles: "",
+        ejemplo_espanol: "",
+        termino_imagen: cleanWordForImage || corr.correccion,
+        categoria: "Speaking",
+      },
+    ]);
+    setAnkiModalOpen(true);
   };
 
   const abrirAnkiDesdeSeleccion = async (
@@ -378,6 +451,7 @@ export default function FlashcardSpeakingPractice({
         );
         return;
       }
+      setPendingItemKey(null);
       setCartasPropuestas(data.cartas);
       setAnkiModalOpen(true);
     } catch {
@@ -733,56 +807,105 @@ export default function FlashcardSpeakingPractice({
                     <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
                       🌉 Puentes léxicos (lo que dijiste en español)
                     </span>
-                    {resultado.puentes_lexicos.map((pl, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-2.5 text-xs space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            <span className="text-muted-foreground italic">
-                              "{pl.dicho_espanol}"
-                            </span>
-                            <span className="text-muted-foreground">→</span>
-                            <span className="font-semibold text-foreground">
-                              {pl.equivalente_ingles}
-                            </span>
-                            {pl.ipa && (
-                              <span className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
-                                {pl.ipa}
+                    {resultado.puentes_lexicos.map((pl, idx) => {
+                      const ankiKey = `bridge:${pl.dicho_espanol}:${pl.equivalente_ingles}`;
+                      const isAdded = itemsAgregados.has(ankiKey);
+
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 p-2.5 text-xs space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="text-muted-foreground italic">
+                                "{pl.dicho_espanol}"
+                              </span>
+                              <span className="text-muted-foreground">→</span>
+                              <span className="font-semibold text-foreground">
+                                {pl.equivalente_ingles}
+                              </span>
+                              {pl.ipa && (
+                                <span className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300">
+                                  /{pl.ipa.replace(/^\/|\/$/g, "")}/
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                reproducirAudioFlashcard(
+                                  undefined,
+                                  pl.equivalente_ingles,
+                                  langConfig.locale,
+                                )
+                              }
+                              className="inline-flex items-center justify-center size-6 shrink-0 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
+                              title="Escuchar equivalente"
+                              aria-label="Escuchar equivalente"
+                            >
+                              <Volume2 className="size-3" />
+                            </button>
+                          </div>
+                          {pl.ejemplo && (
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-serif italic text-foreground/90 flex-1 min-w-0">
+                                "{pl.ejemplo}"
+                                {pl.ejemplo_espanol ? (
+                                  <span className="not-italic font-sans text-muted-foreground">
+                                    {" "}
+                                    — {pl.ejemplo_espanol}
+                                  </span>
+                                ) : null}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  reproducirAudioFlashcard(
+                                    undefined,
+                                    pl.ejemplo,
+                                    langConfig.locale,
+                                  )
+                                }
+                                className="inline-flex items-center justify-center size-5 shrink-0 rounded-full text-muted-foreground hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                                title="Escuchar ejemplo"
+                                aria-label="Escuchar ejemplo"
+                              >
+                                <Volume2 className="size-3" />
+                              </button>
+                            </div>
+                          )}
+                          <p className="text-muted-foreground">
+                            {pl.explicacion}
+                          </p>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-indigo-500/20">
+                            {isAdded ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                <Check className="size-3.5" />
+                                Ya añadido
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                Aprende esta palabra
                               </span>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => abrirAnkiDesdePuente(pl, ankiKey)}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                                isAdded
+                                  ? "border border-border bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  : "border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20",
+                              )}
+                            >
+                              <Brain className="size-3.5" />
+                              {isAdded ? "Añadir de nuevo" : "Añadir a Anki"}
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              reproducirAudioFlashcard(
-                                undefined,
-                                pl.equivalente_ingles,
-                                langConfig.locale,
-                              )
-                            }
-                            className="inline-flex items-center justify-center size-6 shrink-0 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 transition-colors cursor-pointer"
-                            title="Escuchar equivalente"
-                            aria-label="Escuchar equivalente"
-                          >
-                            <Volume2 className="size-3" />
-                          </button>
                         </div>
-                        {pl.ejemplo && (
-                          <p className="font-serif italic text-foreground/90">
-                            "{pl.ejemplo}"
-                            {pl.ejemplo_espanol ? (
-                              <span className="not-italic font-sans text-muted-foreground">
-                                {" "}
-                                — {pl.ejemplo_espanol}
-                              </span>
-                            ) : null}
-                          </p>
-                        )}
-                        <p className="text-muted-foreground">{pl.explicacion}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -793,23 +916,74 @@ export default function FlashcardSpeakingPractice({
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                       Correcciones
                     </span>
-                    {resultado.correcciones_gramatica.map((c, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-lg bg-background/70 border border-border/60 p-2.5 text-xs space-y-1"
-                      >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="line-through text-rose-600 dark:text-rose-400">
-                            {c.original}
-                          </span>
-                          <span className="text-muted-foreground">→</span>
-                          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                            {c.correccion}
-                          </span>
+                    {resultado.correcciones_gramatica.map((c, idx) => {
+                      const ankiKey = `grammar:${c.original}:${c.correccion}`;
+                      const isAdded = itemsAgregados.has(ankiKey);
+
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-lg bg-background/70 border border-border/60 p-2.5 text-xs space-y-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="line-through text-rose-600 dark:text-rose-400">
+                                {c.original}
+                              </span>
+                              <span className="text-muted-foreground">→</span>
+                              <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                                {c.correccion}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                reproducirAudioFlashcard(
+                                  undefined,
+                                  c.correccion,
+                                  langConfig.locale,
+                                )
+                              }
+                              className="inline-flex items-center justify-center size-6 shrink-0 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                              title="Escuchar forma correcta"
+                              aria-label="Escuchar forma correcta"
+                            >
+                              <Volume2 className="size-3" />
+                            </button>
+                          </div>
+                          <p className="text-muted-foreground">
+                            {c.explicacion}
+                          </p>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
+                            {isAdded ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                <Check className="size-3.5" />
+                                Ya añadido
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                Refuerza esta corrección
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                abrirAnkiDesdeCorreccion(c, ankiKey)
+                              }
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                                isAdded
+                                  ? "border border-border bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  : "border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20",
+                              )}
+                            >
+                              <Brain className="size-3.5" />
+                              {isAdded ? "Añadir de nuevo" : "Añadir a Anki"}
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-muted-foreground">{c.explicacion}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -887,11 +1061,22 @@ export default function FlashcardSpeakingPractice({
       {ankiModalOpen && (
         <ModalAnki
           isOpen={ankiModalOpen}
-          onClose={() => setAnkiModalOpen(false)}
+          onClose={() => {
+            setAnkiModalOpen(false);
+            setPendingItemKey(null);
+          }}
           cartasIniciales={cartasPropuestas}
           chatId={0}
           origen="speaking"
           onSuccess={(cartasGuardadas) => {
+            if (pendingItemKey) {
+              setItemsAgregados((prev) => {
+                const next = new Set(prev);
+                next.add(pendingItemKey);
+                return next;
+              });
+              setPendingItemKey(null);
+            }
             const nuevas = cartasGuardadas
               .map((c) => (c.palabra_clave || c.frente || "").trim())
               .filter(Boolean);

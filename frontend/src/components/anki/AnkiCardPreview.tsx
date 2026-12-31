@@ -168,11 +168,11 @@ export default function AnkiCardPreview({
   const renderImagen = () =>
     !card?.sin_imagen &&
     (card?.url_imagen ? (
-      <div className="mb-2.5 overflow-hidden rounded-lg border border-border shadow-2xs max-h-36 bg-muted/20 flex items-center justify-center">
+      <div className="mb-2.5 flex justify-center">
         <img
           src={card.url_imagen}
           alt={card.termino_imagen || "Imagen Pexels"}
-          className="w-full h-28 sm:h-32 object-cover"
+          className="max-h-40 sm:max-h-44 max-w-full w-auto h-auto rounded-lg border border-border shadow-2xs object-contain"
           loading="lazy"
         />
       </div>
