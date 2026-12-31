@@ -55,7 +55,10 @@ export default function FlashcardEditDialog({
 
   useEffect(() => {
     if (!isOpen) return;
+    setFotosPexels([]);
     if (cartaEditar) {
+      const terminoInicial =
+        cartaEditar.termino_imagen || cartaEditar.frente || "";
       setFrente(cartaEditar.frente || "");
       setIpa(cartaEditar.ipa || "");
       setReverso(cartaEditar.reverso || "");
@@ -67,7 +70,7 @@ export default function FlashcardEditDialog({
           ? cartaEditar.ejemplos
           : [{ en: "", es: "", ipa: "" }],
       );
-      setTerminoImagen(cartaEditar.termino_imagen || cartaEditar.frente || "");
+      setTerminoImagen(terminoInicial);
       setImagenUrl(cartaEditar.imagen_url || "");
       setSinImagen(Boolean(cartaEditar.sin_imagen));
       setOcultarEjemplos(Boolean(cartaEditar.ocultar_ejemplos));
@@ -75,6 +78,10 @@ export default function FlashcardEditDialog({
       setPalabraEscritura(
         cartaEditar.palabra_escritura || cartaEditar.frente || "",
       );
+
+      if (!cartaEditar.sin_imagen && terminoInicial.trim()) {
+        void buscarFotos(terminoInicial);
+      }
     } else {
       setFrente("");
       setIpa("");
@@ -90,7 +97,6 @@ export default function FlashcardEditDialog({
       setIncluirEscritura(false);
       setPalabraEscritura("");
     }
-    setFotosPexels([]);
   }, [isOpen, cartaEditar]);
 
   const buscarFotos = async (terminoOverride?: string) => {
@@ -101,10 +107,15 @@ export default function FlashcardEditDialog({
       const res = await fetch(
         `/api/pexels/buscar?query=${encodeURIComponent(q)}&per_page=8`,
       );
-      const data = await res.json();
-      setFotosPexels(data.photos || []);
+      if (res.ok) {
+        const data = await res.json();
+        setFotosPexels(data.fotos || data.photos || []);
+      } else {
+        setFotosPexels([]);
+      }
     } catch (e) {
       console.error("Error buscando en Pexels:", e);
+      setFotosPexels([]);
     } finally {
       setBuscandoFotos(false);
     }
@@ -384,7 +395,26 @@ export default function FlashcardEditDialog({
             />
           </div>
 
-          {/* Selector de imagen Pexels */}
+          {/* Vista previa de la imagen actual + Selector de imagen Pexels */}
+          {!sinImagen && imagenUrl && (
+            <div className="rounded-lg border border-border overflow-hidden bg-muted/20 flex items-center gap-3 p-2">
+              <img
+                src={imagenUrl}
+                alt={terminoImagen || frente}
+                className="h-14 w-20 rounded-md object-cover shrink-0 border border-border/60"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-foreground">
+                  Imagen actual de la carta
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Elige una nueva foto abajo para reemplazarla o pulsa "Quitar
+                  imagen".
+                </p>
+              </div>
+            </div>
+          )}
+
           <AnkiImagePicker
             card={{
               frente,
