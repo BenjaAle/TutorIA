@@ -70,7 +70,7 @@ export default function ModalAnki({
   const [injectedLoading, setInjectedLoading] = useState(false);
   const [savingTutoria, setSavingTutoria] = useState(false);
   const [tambienEnviarAnki, setTambienEnviarAnki] = useState<boolean>(
-    () => localStorage.getItem("tutoria_modal_tambien_anki") === "true",
+    () => localStorage.getItem("tutoria_modal_tambien_anki") !== "false",
   );
   const [lastSubmitTarget, setLastSubmitTarget] = useState<"tutoria" | "anki">(
     "tutoria",
